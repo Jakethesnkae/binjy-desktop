@@ -80,6 +80,7 @@ function menu() {
     ...(MAC ? [{role: "appMenu"} as const] : [{label: "File", submenu: [{role: "quit"} as const]}]), {role: "editMenu"}, {label: "View", submenu: view}, {role: "windowMenu"}]))
 }
 
+app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required")   // another screen of yours may start a film here
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
   app.on("second-instance", () => { if (win?.isMinimized()) win.restore(); win?.focus() })
