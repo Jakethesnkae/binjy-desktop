@@ -1,7 +1,7 @@
 @font-face{font-family:Host;src:url(font.woff2);font-weight:300 800}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{display:grid;place-items:center;min-height:100vh;margin:0;padding:1.5rem;background:#101012;color:#fff;font:1rem/1.5 Host,system-ui,sans-serif;-webkit-font-smoothing:antialiased;user-select:none}
-main{display:grid;gap:1rem;width:min(100%,25rem)}img{margin:0 0 .2rem -8px}
+main{display:grid;gap:1rem;width:min(100%,25rem)}img{margin:0 0 .2rem}
 h1{margin:0;font-size:2.3rem;font-weight:650;line-height:1.05;letter-spacing:-.04em;overflow-wrap:anywhere}p{margin:0;color:#cfcfcf}
 form,#lost{display:grid;gap:.8rem;margin-top:.4rem}
 input,button{min-height:56px;border:0;font:inherit;color:inherit}input{width:100%;padding:0 1.1rem;border-radius:16px;background:#2d2d2f}input::placeholder{color:#8c8c8c}

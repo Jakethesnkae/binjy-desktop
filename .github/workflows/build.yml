@@ -25,6 +25,8 @@ jobs:
       - if: runner.os != 'Linux'
         shell: bash
         run: PICTURES=1 npm test
+      - if: failure() && runner.os == 'Windows'
+        run: node test/why.ts
       - run: npm run pack
       - uses: actions/upload-artifact@v7
         with: {name: "app-${{runner.os}}", path: "release/Binjy-*.*", if-no-files-found: error}
