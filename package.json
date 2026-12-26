@@ -1,7 +1,7 @@
 {
   "name": "binjy-desktop",
   "productName": "Binjy",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Binjy for Windows, Mac and Linux",
   "homepage": "https://github.com/Jakethesnkae/binjy-desktop",
   "author": {
@@ -51,6 +51,10 @@
         {
           "from": "vendor/mpv",
           "to": "mpv"
+        },
+        {
+          "from": "shaders",
+          "to": "shaders"
         }
       ]
     },

@@ -20,7 +20,8 @@ The warnings appear because the app isn't signed with a paid certificate from Mi
 
 - **Another Binjy:** *Settings, Change Binjy*, or *View, Change address* in the menu. On Windows and Linux, Alt shows the menu.
 - **Windows plays films with [mpv](https://mpv.io)**, like Plex's and Plezy's own apps: 4K HEVC as it is, HDR when Windows has HDR switched on, and all soundtracks and
-  subtitles of the file. For Dolby, Atmos and DTS on a receiver or soundbar, switch on *Settings, Video playback, Original sound to a receiver*. On Mac and Linux the
+  subtitles of the file. Dolby Vision films show in their right colors, sent as HDR10 because Windows gives players like this no way to send Dolby Vision itself.
+  In full screen the screen is set to the film's own speed and back afterwards. *Settings, Video playback* has switches for that and for sharper upscaling. For Dolby, Atmos and DTS on a receiver or soundbar, switch on *Settings, Video playback, Original sound to a receiver*. On Mac and Linux the
   built-in browser engine plays them, as on the website.
 - **Google sign-in** doesn't work inside apps. To get a password for such an account, use *Forgot your password?*.
 - **Updates:** Binjy's pages are always the newest. The app itself doesn't update by itself yet, so download it again for a new version.
@@ -40,6 +41,8 @@ npm run pack   # makes the installer for this computer, in release/
 
 - `src/main.ts`: the window, the menu, and which pages may open in it
 - `src/mpv.ts`, `src/preload.cts`: runs mpv and connects it to Binjy's page. `npm run mpv` fetches it on Windows, from the mpv project, and checks its fingerprint
+- `src/rate.ts`: the screen's speed in full screen
+- `shaders/`: [ArtCNN](https://github.com/Artoriuz/ArtCNN) C4F16, unchanged, MIT license: the sharper upscaling
 - `src/address.ts`: which addresses are accepted, and whether Binjy answers there. The same file as in the Android app
 - `page/`: the screen that asks for an address
 

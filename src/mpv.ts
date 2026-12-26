@@ -5,7 +5,7 @@ import {connect, type Socket} from "node:net"
 import {tmpdir} from "node:os"
 import {join} from "node:path"
 
-export type Settings = {hdr: boolean, spdif: boolean}
+export type Settings = {hdr: boolean, spdif: boolean, refresh: boolean, sharp: boolean}
 type Told = (what: {name: string, data?: unknown}) => void
 const WATCHED = ["time-pos", "duration", "demuxer-cache-time", "eof-reached", "paused-for-cache", "video-params", "video-target-params", "audio-out-params", "audio-codec-name", "hwdec-current", "estimated-vf-fps", "container-fps", "frame-drop-count"]
 const hint = (s: Settings) => s.hdr ? "auto" : "no", spdif = (s: Settings) => s.spdif ? "ac3,eac3,dts-hd,truehd" : ""
@@ -20,7 +20,7 @@ const lift = process.platform !== "win32" ? () => {} : await import("koffi").the
 
 export class Mpv {
   private run: ChildProcess | null = null; private line: Socket | null = null; private waiting: string[] = []; private kept = new Map<string, unknown>(); private subs = ""; private toldAt = 0; private playing = false
-  constructor(private program: string, private window: string, private settings: Settings, private tell: Told, private more: string[] = []) {}
+  constructor(private program: string, private window: string, private settings: Settings, private tell: Told, private sharpener: string, private more: string[] = []) {}
 
   private start() {
     if (this.run) return
@@ -34,6 +34,7 @@ export class Mpv {
     this.reach(pipe, run, 0)
     WATCHED.forEach((name, n) => this.send("observe_property", n + 1, name))
     for (const [name, value] of this.kept) this.send("set_property", name, value)
+    this.sharpen()
   }
   private reach(pipe: string, run: ChildProcess, tries: number) {
     if (this.run !== run) return
@@ -68,6 +69,7 @@ export class Mpv {
   stop() { this.playing = false; if (this.run) this.send("stop") }
   seek(to: number) { this.send("seek", to, "absolute") }
   set(name: string, value: unknown) { this.kept.set(name, value); if (this.run) this.send("set_property", name, value) }
-  change(settings: Settings) { this.settings = settings; if (this.run) { this.send("set_property", "target-colorspace-hint", hint(settings)); this.send("set_property", "audio-spdif", spdif(settings)) } }
+  private sharpen() { this.send("set_property", "glsl-shaders", this.settings.sharp ? [this.sharpener] : []) }
+  change(settings: Settings) { this.settings = settings; if (this.run) { this.sharpen(); this.send("set_property", "target-colorspace-hint", hint(settings)); this.send("set_property", "audio-spdif", spdif(settings)) } }
   quit() { const run = this.run; this.playing = false; this.run = null; this.line?.destroy(); run?.kill() }
 }

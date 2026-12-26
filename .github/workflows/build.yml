@@ -48,5 +48,5 @@ jobs:
       - run: |
           rm -f files/*.blockmap files/*.yml
           v=v$(node -p "require('./package.json').version")
-          gh release view "$v" >/dev/null 2>&1 || gh release create "$v" --target "$GITHUB_SHA" --title "Binjy ${v#v}" --notes "The Windows app now plays films with mpv: 4K HEVC as it is, HDR, and the original Dolby and DTS sound to a receiver (Settings, Video playback). Windows: Binjy-win-x64.exe. Mac: Binjy-mac-arm64.dmg, or Binjy-mac-x64.dmg for Macs with an Intel chip. Linux: the AppImage, or the deb for Ubuntu and Debian. The README says how to open it the first time."
+          gh release view "$v" >/dev/null 2>&1 || gh release create "$v" --target "$GITHUB_SHA" --title "Binjy ${v#v}" --notes "The Windows app now plays films with mpv: 4K HEVC as it is, HDR, and the original Dolby and DTS sound to a receiver. New: Dolby Vision in its right colors, a screen that follows the speed of the film, and sharper upscaling (Settings, Video playback). Windows: Binjy-win-x64.exe. Mac: Binjy-mac-arm64.dmg, or Binjy-mac-x64.dmg for Macs with an Intel chip. Linux: the AppImage, or the deb for Ubuntu and Debian. The README says how to open it the first time."
           gh release upload "$v" files/* --clobber

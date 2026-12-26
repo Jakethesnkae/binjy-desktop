@@ -6,12 +6,13 @@ import type {AddressInfo} from "node:net"
 import {tmpdir} from "node:os"
 import {join, resolve} from "node:path"
 import {_electron, type ElectronApplication, type Page} from "playwright"
+import {rateFor, speedOf} from "../src/rate.ts"
 
 const listen = (binjy: boolean, port = 0) => new Promise<Server>(ok => {
   const s = createServer((q, r) => {
     if (q.url === "/api/auth/options") { r.setHeader("Content-Type", "application/json"); return r.end(binjy ? `{"setup":false}` : "{}") }
-    if (q.url === "/film.mkv") {
-      const film = readFileSync("test/film.mkv"), [, from] = q.headers.range?.match(/bytes=(\d+)-/) ?? []
+    if (q.url === "/film.mkv" || q.url === "/dolby-vision.mkv") {
+      const film = readFileSync("test" + q.url), [, from] = q.headers.range?.match(/bytes=(\d+)-/) ?? []
       r.writeHead(from ? 206 : 200, {"Content-Type": "video/x-matroska", "Accept-Ranges": "bytes", "Content-Length": film.length - Number(from ?? 0), ...(from && {"Content-Range": `bytes ${from}-${film.length - 1}/${film.length}`})})
       return r.end(film.subarray(Number(from ?? 0)))
     }
@@ -40,7 +41,8 @@ const step = async (what: string, run: () => Promise<unknown>) => { await run();
 // On Windows the app brings mpv. Elsewhere BINJY_MPV can point to one, to test the same thing.
 const OWN = process.env.BINJY_MPV ??= process.platform === "win32" && (PACKED || existsSync("vendor/mpv/mpv.exe")) ? PACKED ? join(PACKED, "../resources/mpv/mpv.exe") : join(process.cwd(), "vendor/mpv/mpv.exe") : ""
 if (!OWN || PACKED && process.platform === "win32") delete process.env.BINJY_MPV   // the packed app has to find its own
-if (OWN) process.env.BINJY_MPV_MORE ??= "--ao=null"   // build machines have no sound card
+const LOG = join(mkdtempSync(join(tmpdir(), "binjy-log-")), "mpv.log")
+if (OWN) process.env.BINJY_MPV_MORE = (process.env.BINJY_MPV_MORE ?? "--ao=null") + " --log-file=" + LOG   // build machines have no sound card
 /** What is really on the screen, at a place in the window from 0 to 1: how much red, green and blue. */
 const seen = (x: number, y: number) => app.evaluate(async ({desktopCapturer, screen, BaseWindow}, [x, y]) => {
   const {size, scaleFactor: k} = screen.getPrimaryDisplay(), b = BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.getContentBounds()
@@ -48,6 +50,18 @@ const seen = (x: number, y: number) => app.evaluate(async ({desktopCapturer, scr
   const {width, height} = t.getSize(), at = (Math.round((b.y + b.height * y) / size.height * height) * width + Math.round((b.x + b.width * x) / size.width * width)) * 4, p = t.toBitmap()
   return [p[at + 2], p[at + 1], p[at]]
 }, [x, y])
+
+await step("picks the screen's speed for a film", async () => {
+  const usual = [24, 23, 30, 29, 50, 59, 60, 100, 119, 120]
+  for (const [fps, now, all, want] of [[23.976, 60, usual, 23], [24, 60, usual, 24], [25, 60, usual, 50], [25, 60, [24, 25, 60], 25], [29.97, 60, usual, 0], [23.976, 120, usual, 0], [23.976, 144, [60, 144], 0], [23.976, 60, [60], 0], [25, 60, [60, 100], 100], [59.94, 24, usual, 59], [0, 60, usual, 0], [1000, 60, usual, 0]] as const)
+    assert.equal(rateFor(fps, now, [...all]), want, `${fps} on ${now}`)
+})
+if (speedOf) await step("sets the screen's speed and puts it back", async () => {
+  const was = speedOf!("0")!; console.log("  ", was.now, "of", was.all.join(" "))
+  assert.ok(was.all.includes(was.now))
+  for (const hz of was.all) { assert.ok(await was.set(hz), `set ${hz}`); assert.equal(speedOf!("0")!.now, hz) }
+  assert.ok(await was.set(0)); assert.equal(speedOf!("0")!.now, was.now)
+})
 
 const data = mkdtempSync(join(tmpdir(), "binjy-")), one = await listen(true), two = await listen(true), other = await listen(false)
 try {
@@ -102,10 +116,26 @@ try {
     await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setBounds({x: 30, y: 40, width: 800, height: 600})); await film("after resizing")
     await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setFullScreen(true)); await film("full screen")
     await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setFullScreen(false))
-    await page.evaluate(() => (window as any).binjyPlayer.set("time", 15)); await page.waitForFunction(() => (window as any).heard["time-pos"] >= 15)
+    await page.evaluate(() => (window as any).binjyPlayer.set("time", 15)); await page.waitForFunction(() => (window as any).heard["time-pos"] >= 15 && (window as any).events.length === 3)
     await page.evaluate(() => { const p = (window as any).binjyPlayer; p.set("pause", true); p.load({url: "file:///etc/passwd", start: 0}); p.load({url: location.origin + "/missing", start: 0}) })
     await page.waitForFunction(() => (window as any).events.at(-1) === "failed")
     assert.deepEqual(await page.evaluate(() => (window as any).events), ["loaded", "ready", "ready", "failed"])
+  })
+  // Without its Dolby part, this film would be brown. The filter only works on a film smaller than the screen, so it's tried in full screen.
+  if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("shows Dolby Vision in its own colors, also with sharper upscaling", async () => {
+    const green = async (how: string) => {
+      let c: number[] = []
+      for (let n = 0; n < 40; n++) { c = await seen(.6, .6); if (c[1] > 90 && c[1] > c[0] * 2 && c[1] > c[2] * 2) return console.log("  ", how, c); await page.waitForTimeout(500) }
+      throw Error(`${how}: the film should be green, but it is ${c}`)
+    }
+    const load = () => page.evaluate(() => { const p = (window as any).binjyPlayer; p.set("pause", false); p.load({url: location.origin + "/dolby-vision.mkv", start: 0}) })
+    await load(); await green("as it is")
+    await page.evaluate(() => (window as any).binjyPlayer.change("sharp", true))
+    await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setFullScreen(true)); await load(); await green("sharper")
+    await page.waitForFunction(() => "screen-hz" in (window as any).heard)
+    await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setFullScreen(false))
+    const log = readFileSync(LOG, "utf8"); assert.match(log, /ArtCNN/, "the filter isn't there"); assert.doesNotMatch(log, /Failed (creating pass|compiling)|error: /, log.match(/.*(Failed (creating pass|compiling)|error: ).*/)?.[0])
+    await page.evaluate(() => (window as any).binjyPlayer.change("sharp", false))
   })
   await step("Change Binjy", async () => { await page.goto(at(one) + "/"); await press("#servers"); await heading("Where is your Binjy?"); assert.equal(await page.evaluate(() => typeof (window as any).binjyPlayer), "undefined"); await page.fill("input", at(two)); await press("form button"); await page.waitForURL(at(two) + "/") })
   await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setBounds({x: 40, y: 50, width: 900, height: 620}))
