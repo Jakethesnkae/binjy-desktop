@@ -8,6 +8,7 @@ import {Mpv} from "./mpv.ts"
 import {hdrOf, type Hdr} from "./hdr.ts"
 import {rateFor, speedOf} from "./rate.ts"
 import {fits, SETTINGS, valuesOf, type Values} from "./settings.ts"
+import {updates, type Updates} from "./update.ts"
 
 const USUAL = "https://app.metadb.net"   // what the app opens, until someone changes it to a Binjy of their own
 const ASK = pathToFileURL(join(app.getAppPath(), "page/address.html")).href
@@ -24,7 +25,7 @@ const keep = (more: Kept) => { kept = {...kept, ...more}; try { writeFileSync(fi
 // Elsewhere there's one window, and the page plays the video itself.
 const PLAYER = process.env.BINJY_MPV ?? join(process.resourcesPath, "mpv/mpv.exe"), LAYERS = (process.platform === "win32" || !!process.env.BINJY_MPV) && existsSync(PLAYER)
 const SHADERS = ["../shaders", "shaders"].map(at => join(app.getAppPath(), at)).find(f => existsSync(join(f, "grain.glsl"))) ?? ""   // next to the packed app, or in this folder
-let win: BrowserWindow | null = null, host: BaseWindow | null = null, mpv: Mpv | null = null
+let win: BrowserWindow | null = null, host: BaseWindow | null = null, mpv: Mpv | null = null, news: Updates | null = null
 let server = addressOf(kept.server) ?? USUAL, pace = () => {}
 
 // ---------- going somewhere
@@ -130,10 +131,11 @@ function layers(host: BaseWindow, win: BrowserWindow) {
 /** Only Binjy's own page may use the player, and only for what it needs. */
 const trusted = (e: Electron.IpcMainEvent) => !!win && e.sender === win.webContents && e.senderFrame === win.webContents.mainFrame && addressOf(e.senderFrame.url) === server
 const web = (url: unknown) => typeof url === "string" && /^https?:\/\//i.test(url) && URL.canParse(url) ? url : ""
-ipcMain.on("own-settings", e => { const v = valuesOf(kept.player); e.returnValue = trusted(e) && mpv ? {list: SETTINGS.map(s => ({...s, value: v[s.name]}))} : null })
+ipcMain.on("own-settings", e => { const v = valuesOf(kept.player); e.returnValue = trusted(e) && mpv ? {list: SETTINGS.map(s => ({...s, value: v[s.name]})), update: news?.now()} : null })
 ipcMain.on("own", (e, what: string, o: any) => {
   if (!trusted(e) || !mpv) return
   if (what === "stop") mpv.stop()
+  if (what === "update") o === "install" ? news?.install() : news?.look()
   if (what === "load" && web(o?.url)) mpv.load(web(o.url), Number(o.start) || 0, o.pick ? {audio: Number(o.pick.audio) || 0, sub: Number(o.pick.sub) || 0} : null, web(o.subs))
   if (what === "change") {
     const s = SETTINGS.find(s => s.name === o?.name)
@@ -170,6 +172,7 @@ else {
     const fine = ["clipboard-sanitized-write", "fullscreen", "screen-wake-lock"]
     session.defaultSession.setPermissionRequestHandler((_, what, answer) => answer(fine.includes(what)))
     session.defaultSession.setPermissionCheckHandler((_, what) => fine.includes(what))
+    news = updates(u => { if (win && !win.isDestroyed()) win.webContents.send("own", {name: "update", data: u}) })
     menu(); show()
   }).catch(e => { dialog.showErrorBox("Binjy couldn't start", String(e)); app.quit() })
   app.on("will-quit", () => mpv?.quit())

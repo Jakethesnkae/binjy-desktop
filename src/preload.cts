@@ -7,5 +7,6 @@ if (settings) contextBridge.exposeInMainWorld("binjyPlayer", {
   load: (o: unknown) => ipcRenderer.send("own", "load", o), stop: () => ipcRenderer.send("own", "stop"),
   set: (name: string, value: unknown) => ipcRenderer.send("own", "set", {name, value}),
   change: (name: string, value: unknown) => ipcRenderer.send("own", "change", {name, value}),
+  update: (what: "look" | "install") => ipcRenderer.send("own", "update", what),
   on: (tell: (what: unknown) => void) => { ipcRenderer.on("own", (_, what) => tell(what)) },
 })
