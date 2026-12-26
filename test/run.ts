@@ -126,7 +126,7 @@ try {
     const green = async (how: string) => {
       let c: number[] = []
       for (let n = 0; n < 40; n++) { c = await seen(.6, .6); if (c[1] > 90 && c[1] > c[0] * 2 && c[1] > c[2] * 2) return console.log("  ", how, c); await page.waitForTimeout(500) }
-      throw Error(`${how}: the film should be green, but it is ${c}`)
+      throw Error(`${how}: the film should be green, but it is ${c}\n${readFileSync(LOG, "utf8").split("\n").filter(l => /ArtCNN|shader|spirv|hlsl|error|fail|cache|warn|\]\[[we]\]|loadfile|glsl/i.test(l)).slice(-60).map(l => l.slice(0, 200)).join("\n")}`)
     }
     const load = () => page.evaluate(() => { const p = (window as any).binjyPlayer; p.set("pause", false); p.load({url: location.origin + "/dolby-vision.mkv", start: 0}) })
     await load(); await green("as it is")
@@ -157,6 +157,6 @@ try {
   await step("starts with a broken settings file", async () => { await start(data); await heading("Can't reach https://app.metadb.net"); await app.close() })
 } catch (e) {
   if (pictures) await page!.screenshot({path: `${pictures}/${process.platform}-problem.png`}).catch(() => {})
-  console.error("::error::" + String(e instanceof Error ? e.stack : e).replaceAll("\n", "%0A").slice(0, 3000), "%0Aat " + page!?.url())
+  console.error("::error::" + String(e instanceof Error ? e.stack : e).replaceAll("\n", "%0A").slice(0, 12000), "%0Aat " + page!?.url())
   process.exitCode = 1
 } finally { await app!?.close().catch(() => {}); process.exit() }
