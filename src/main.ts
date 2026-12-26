@@ -105,7 +105,7 @@ function layers(host: BaseWindow, win: BrowserWindow) {
   }
   pace = () => { clearTimeout(later); later = setTimeout(() => { turn = turn.then(follow).catch(() => {}) }, full() && !fps ? 5000 : 0) }
   for (const e of ["enter-full-screen", "leave-full-screen"] as const) host.on(e as "resize", () => pace())
-  mpv = new Mpv(PLAYER, id, settings(), what => { tell(what); if (what.name === "container-fps") { fps = Number(what.data) || 0; pace() } }, SHARPENER, process.env.BINJY_MPV_MORE?.split(" "))
+  mpv = new Mpv(PLAYER, id, settings(), what => { tell(what); if (what.name === "container-fps") { fps = Number(what.data) || 0; pace() } }, SHARPENER, join(app.getPath("userData"), "mpv"), process.env.BINJY_MPV_MORE?.split(" "))
   win.webContents.on("did-start-navigation", e => { if (e.isMainFrame && !e.isSameDocument) mpv?.stop() })
   fit()
 }

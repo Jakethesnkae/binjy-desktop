@@ -20,7 +20,7 @@ const lift = process.platform !== "win32" ? () => {} : await import("koffi").the
 
 export class Mpv {
   private run: ChildProcess | null = null; private line: Socket | null = null; private waiting: string[] = []; private kept = new Map<string, unknown>(); private subs = ""; private toldAt = 0; private playing = false
-  constructor(private program: string, private window: string, private settings: Settings, private tell: Told, private sharpener: string, private more: string[] = []) {}
+  constructor(private program: string, private window: string, private settings: Settings, private tell: Told, private sharpener: string, private cache: string, private more: string[] = []) {}
 
   private start() {
     if (this.run) return
@@ -28,7 +28,7 @@ export class Mpv {
     // Nothing from the person's own mpv, no scripts, no keys or pictures of its own, and playlists can't lead to files on this computer.
     const run = this.run = spawn(this.program, ["--no-config", "--load-scripts=no", "--ytdl=no", "--osc=no", "--osd-level=0", "--input-default-bindings=no", "--input-vo-keyboard=no", "--input-cursor=no", "--cursor-autohide=no", "--no-terminal",
       "--load-unsafe-playlists=no", "--audio-display=no", "--idle=yes", "--force-window=yes", "--keep-open=yes", "--vo=gpu-next", "--hwdec=auto-safe", "--cache=yes", "--demuxer-max-bytes=400MiB", "--demuxer-max-back-bytes=150MiB", "--network-timeout=20",
-      "--audio-client-name=Binjy", `--target-colorspace-hint=${hint(this.settings)}`, `--audio-spdif=${spdif(this.settings)}`, `--wid=${this.window}`, `--input-ipc-server=${pipe}`, ...this.more], {stdio: "ignore", windowsHide: true})
+      "--audio-client-name=Binjy", `--gpu-shader-cache-dir=${this.cache}`, `--target-colorspace-hint=${hint(this.settings)}`, `--audio-spdif=${spdif(this.settings)}`, `--wid=${this.window}`, `--input-ipc-server=${pipe}`, ...this.more], {stdio: "ignore", windowsHide: true})
     const gone = () => { if (this.run !== run) return; this.run = null; this.line?.destroy(); this.line = null; this.waiting = []; if (this.playing) { this.playing = false; this.tell({name: "gone"}) } }
     run.on("error", gone); run.on("exit", gone)
     this.reach(pipe, run, 0)
