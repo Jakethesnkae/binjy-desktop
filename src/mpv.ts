@@ -28,8 +28,7 @@ export class Mpv {
     // Nothing from the person's own mpv, no scripts, no keys or pictures of its own, and playlists can't lead to files on this computer.
     const run = this.run = spawn(this.program, ["--no-config", "--load-scripts=no", "--ytdl=no", "--osc=no", "--osd-level=0", "--input-default-bindings=no", "--input-vo-keyboard=no", "--input-cursor=no", "--cursor-autohide=no", "--no-terminal",
       "--load-unsafe-playlists=no", "--audio-display=no", "--idle=yes", "--force-window=yes", "--keep-open=yes", "--vo=gpu-next", "--hwdec=auto-safe", "--cache=yes", "--demuxer-max-bytes=400MiB", "--demuxer-max-back-bytes=150MiB", "--network-timeout=20",
-      // Every tone up to a normal screen's white stays as bright as it was made, also when the file claims far brighter ones. mpv's own choice makes faces in dark films gray.
-      "--tone-mapping=mobius", "--dscale=catmull_rom", `--user-agent=${this.agent}`,   // some servers turn away what isn't a browser
+      "--dscale=catmull_rom", `--user-agent=${this.agent}`,   // some servers turn away what isn't a browser
       "--audio-client-name=Binjy", `--gpu-shader-cache-dir=${this.cache}`, "--target-colorspace-hint=auto",   // HDR when Windows has it on for this screen, fitted to a normal one when not
       `--audio-spdif=${this.raw ? RAW : ""}`, `--wid=${this.window}`, `--input-ipc-server=${pipe}`, ...this.more], {stdio: "ignore", windowsHide: true})
     const gone = () => { if (this.run !== run) return; this.run = null; this.line?.destroy(); this.line = null; this.waiting = []; if (this.playing) { this.playing = false; this.tell({name: "gone"}) } }
@@ -53,8 +52,7 @@ export class Mpv {
     // What went wrong, for the page to show. Never an address, because the sign-in is in there.
     if (m.event === "log-message" && m.text && (/HTTP error \d|certificate|timed out|refused|failed to resolve/i.test(m.text) || !this.why && /^(warn|error|fatal)$/.test(m.level ?? "") && /^(stream|lavf|cplayer)/.test(m.prefix ?? ""))) this.why = m.text.replace(/\S+:\/\/\S+|https?: /g, "").replace(/\s+/g, " ").trim().slice(0, 160)
     if (m.event === "file-loaded" || m.event === "video-reconfig") this.lift()
-    // Films for normal screens are made for a white of 100. mpv would ask Windows, which says 80 there, and HDR films would look too bright and grainy.
-    if (m.event === "property-change" && m.name === "video-target-params") { this.send("set_property", "hdr-reference-white", hdr(m.data) ? "auto" : 100); this.send("set_property", "target-contrast", hdr(m.data) ? "inf" : "auto") }   // an HDR screen works out black by itself
+    if (m.event === "property-change" && m.name === "video-target-params") this.send("set_property", "target-contrast", hdr(m.data) ? "inf" : "auto")   // an HDR screen works out black by itself. The rest of HDR is mpv's own choice
     if (m.event === "property-change") this.decide(m.name ?? "", m.data)
     if (m.event === "file-loaded") { if (this.subs) this.send("sub-add", this.subs, "select"); this.tell({name: "loaded"}) }
     else if (m.event === "playback-restart") { this.toldAt = 0; this.tell({name: "ready"}) }
