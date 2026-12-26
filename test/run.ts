@@ -56,7 +56,7 @@ const seen = (x: number, y: number) => app.evaluate(async ({desktopCapturer, scr
 
 await step("keeps only settings that exist", async () => {
   const start = valuesOf(undefined)
-  assert.equal(start.tone, "steady"); assert.equal(valuesOf({tone: "scene"}).tone, "scene")
+  assert.equal("tone" in valuesOf({tone: "scene"}), false)   // a setting from before 0.6.3
   assert.deepEqual(valuesOf({hdr: "yes", shader: "../../x", size: 1e9, color: "red;", place: 1.5, unknown: true}), start)
   assert.deepEqual(valuesOf({hdr: false, shader: "grain", size: 50, color: "#FFcc00"}), {...start, hdr: false, shader: "grain", size: 50, color: "#FFcc00"})
   assert.equal(mpvOf({...start, passthrough: true})["audio-spdif"], "ac3,eac3,dts-hd,truehd"); assert.equal(mpvOf({...start, passthrough: true, channels: "stereo"})["audio-spdif"], "")
@@ -202,16 +202,11 @@ try {
     const {all, kind} = await patches("/dolby-vision-8.mkv"), off = Math.max(...all.flat().map((v, n) => Math.abs(v - hdr.flat()[n])))
     assert.equal(kind.colormatrix, "dolbyvision"); assert.ok(off <= 8, `up to ${off} different`)
   })
-  // test/scenes.py: the same six colors in a dark room, and next to a lamp.
-  if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("keeps colors steady from scene to scene when asked", async () => {
-    const change = async (tone: string) => {
-      await page.evaluate(tone => (window as any).binjyPlayer.change("tone", tone), tone)
-      const dark = (await patches("/scenes.mkv")).all.slice(0, 6); await page.evaluate(() => (window as any).binjyPlayer.set("time", 8)); await page.waitForTimeout(2500)
-      const lamp = (await colors()).slice(0, 6), most = Math.max(...dark.slice(0, 5).flat().map((v, n) => Math.abs(v - lamp.flat()[n]))); console.log("  ", tone, "with a lamp", JSON.stringify(lamp), "up to", most, "different"); return most
-    }
-    const scene = await change("scene"), steady = await change("steady"), face = (await colors())[0][0]; await page.evaluate(() => (window as any).binjyPlayer.change("tone", "steady"))
-    assert.ok(steady <= 20 && scene > 60, `steady ${steady}, by scene ${scene}`)
-    assert.ok(face >= 170, `a face of 60 nits is too dark: ${face}`)
+  // test/scenes.py: the same six colors in a dark room, and next to a lamp. mpv's own curve moves them by 99.
+  if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("changes HDR colors little from scene to scene", async () => {
+    const dark = (await patches("/scenes.mkv")).all.slice(0, 6); await page.evaluate(() => (window as any).binjyPlayer.set("time", 8)); await page.waitForTimeout(2500)
+    const lamp = (await colors()).slice(0, 6), most = Math.max(...dark.slice(0, 5).flat().map((v, n) => Math.abs(v - lamp.flat()[n]))); console.log("   with a lamp", JSON.stringify(lamp), "up to", most, "different")
+    assert.ok(most <= 60, `up to ${most} different`)
   })
   // The numbers are the ones in test/sdr.py: nothing may be done to a plain film's colors.
   if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("shows a plain SDR film exactly as it is", async () => {

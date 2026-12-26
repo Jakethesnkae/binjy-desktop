@@ -50,6 +50,6 @@ jobs:
           mv files/latest.yml . && mv files/Binjy-win-x64.exe.blockmap . && rm -f files/*.blockmap && mv Binjy-win-x64.exe.blockmap files/
           v=v$(node -p "require('./package.json').version")
           if gh release view "$v" --json assets -q '.assets[].name' 2>/dev/null | grep -qx latest.yml; then echo "$v is already out"; exit 0; fi
-          gh release view "$v" >/dev/null 2>&1 || gh release create "$v" --target "$GITHUB_SHA" --title "Binjy ${v#v}" --notes "The Windows app now plays films with mpv: 4K HEVC as it is, HDR, and the original Dolby and DTS sound to a receiver. New: HDR and Dolby Vision films are brighter on a normal screen. 0.6.2 made them too dark. Windows: Binjy-win-x64.exe. Mac: Binjy-mac-arm64.dmg, or Binjy-mac-x64.dmg for Macs with an Intel chip. Linux: the AppImage, or the deb for Ubuntu and Debian. The README says how to open it the first time."
+          gh release view "$v" >/dev/null 2>&1 || gh release create "$v" --target "$GITHUB_SHA" --title "Binjy ${v#v}" --notes "The Windows app now plays films with mpv: 4K HEVC as it is, HDR, and the original Dolby and DTS sound to a receiver. New: the picture is set up as in Moonfin. Windows: Binjy-win-x64.exe. Mac: Binjy-mac-arm64.dmg, or Binjy-mac-x64.dmg for Macs with an Intel chip. Linux: the AppImage, or the deb for Ubuntu and Debian. The README says how to open it the first time."
           gh release upload "$v" files/* --clobber
           gh release upload "$v" latest.yml --clobber   # last: installed apps look at this one, so what it names has to be there

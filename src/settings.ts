@@ -1,4 +1,4 @@
-// What a person can set for the player: the same choices as Plezy's app for Windows, starting from the same values, except for a steadier HDR picture. Binjy's page draws them from this list.
+// What a person can set for the player: the same choices as Plezy's app for Windows, starting from the same values, except for how the picture is drawn: that's as in Moonfin (mpv.ts). Binjy's page draws them from this list.
 export type Value = boolean | number | string
 export type Setting = {name: string, group: string, title: string, sub: string, value: Value, choices?: [Value, string][], range?: [number, number], unit?: string}
 
@@ -16,7 +16,6 @@ const PICTURE = "Video and display", SOUND = "Audio", WORDS = "Subtitles"
 export const SETTINGS: Setting[] = [
   {name: "hwdec", group: PICTURE, title: "Hardware decoding", sub: "Lets the graphics card do the work. Off only if the picture is broken", value: true},
   {name: "hdr", group: PICTURE, title: "HDR", sub: "Sends HDR to the screen when Windows has HDR on. Off: always fitted to a normal screen", value: true},
-  {name: "tone", group: PICTURE, title: "HDR on a normal screen", sub: "How bright HDR and Dolby Vision films look. Steady: a color looks the same in every scene. By scene: bright things in the picture darken the rest", value: "steady", choices: [["steady", "Steady, like Silo"], ["scene", "By scene, like Plezy"]]},
   {name: "refresh", group: PICTURE, title: "Match refresh rate", sub: "In full screen, sets the screen to the film's own speed", value: false},
   {name: "dynamic", group: PICTURE, title: "Match dynamic range", sub: "In full screen, switches Windows' HDR on for an HDR film, and back after", value: false},
   {name: "delay", group: PICTURE, title: "Display switch delay", sub: "How long the film waits after either of these two", value: 0, range: [0, 10], unit: "s"},
@@ -49,7 +48,7 @@ export const valuesOf = (kept: unknown): Values => Object.fromEntries(SETTINGS.m
 export function mpvOf(v: Values): Record<string, unknown> {
   const raw = v.passthrough && !v.loudness && v.channels !== "stereo", mix = v.channels !== "original", back = Math.floor(Number(v.back) * 255 / 100).toString(16).padStart(2, "0")
   return {
-    hwdec: v.hwdec ? "auto" : "no", "target-colorspace-hint": v.hdr ? "auto" : "no", "tone-mapping": v.tone === "steady" ? "bt.2390" : "auto", "tone-mapping-knee-offset": 0.5 /* leaves more of the picture alone; only for bt.2390 */, deinterlace: v.deinterlace === "video" ? "auto" : "no",
+    hwdec: v.hwdec ? "auto" : "no", "target-colorspace-hint": v.hdr ? "auto" : "no", deinterlace: v.deinterlace === "video" ? "auto" : "no",
     af: v.loudness ? "loudnorm=I=-14:TP=-3:LRA=4,format=srate=48000:format=floatp" : "",
     "audio-swresample-o": v.channels === "stereo" ? {center_mix_level: (10 ** ((Number(v.center) - 3) / 20)).toFixed(4)} : {}, "audio-normalize-downmix": mix && !!v.gentle,
     "audio-channels": v.channels === "stereo" ? "stereo" : v.channels === "surround" ? "stereo,5.1" : "auto-safe",
