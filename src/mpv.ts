@@ -66,10 +66,10 @@ export class Mpv {
   /** Chooses what helps this film on this computer. */
   private decide(name: string, data: unknown) {
     if (name === "video-params" && data && this.grainy !== hdr(data)) { this.grainy = hdr(data); this.filter() }
-    // Too much for this graphics card: a second of film lost within ten. Then a plain picture is the better one.
+    // Too much for this graphics card: a second of film lost within ten. Then a plain picture is the better one. Not in tests, on machines without one.
     if (name === "frame-drop-count" && typeof data === "number") {
       if (data < this.dropped.count || Date.now() - this.dropped.at > 10000) this.dropped = {at: Date.now(), count: data}
-      else if (data - this.dropped.count >= 24 && this.filters) { this.slow = true; this.filter() }
+      else if (data - this.dropped.count >= 24 && this.filters && !this.more.length) { this.slow = true; this.filter() }
     }
     // Speakers for more than two channels: a receiver, which gets Dolby and DTS as they are. Where Windows says that can't be, mpv plays it the usual way by itself.
     if (name === "audio-params") this.wide = channels(data) > 2

@@ -5,6 +5,7 @@ import {join} from "node:path"
 import {pathToFileURL} from "node:url"
 import {addressOf, findBinjy} from "./address.ts"
 import {Mpv} from "./mpv.ts"
+import {hdrOf, type Hdr} from "./hdr.ts"
 import {rateFor, speedOf} from "./rate.ts"
 
 const USUAL = "https://app.metadb.net"   // what the app opens, until someone changes it to a Binjy of their own
@@ -12,7 +13,7 @@ const ASK = pathToFileURL(join(app.getAppPath(), "page/address.html")).href
 const MAC = process.platform === "darwin"
 
 // ---------- what is remembered
-type Kept = {server?: string, bounds?: Rectangle, full?: boolean}
+type Kept = {server?: string, bounds?: Rectangle, full?: boolean, hdr?: "ours"}
 const file = join(app.getPath("userData"), "binjy.json")
 let kept: Kept = {}
 try { kept = JSON.parse(readFileSync(file, "utf8")) ?? {} } catch {}
@@ -94,17 +95,31 @@ function layers(host: BaseWindow, win: BrowserWindow) {
   win.webContents.on("enter-html-full-screen", () => host.setFullScreen(true)); win.webContents.on("leave-html-full-screen", () => host.setFullScreen(false))
   const handle = host.getNativeWindowHandle(), id = String(handle.length === 8 ? handle.readBigUInt64LE() : handle.readUInt32LE())
   const tell = (what: {name: string, data?: unknown}) => { if (!win.isDestroyed()) win.webContents.send("own", what) }
-  // In full screen the screen follows the film's speed. One change at a time, and between two episodes it waits for the next.
+  // In full screen the screen follows the film's speed, and HDR goes on for an HDR film where the screen can. One change at a time, and between two episodes it waits for the next.
   let fps = 0, turn: Promise<unknown> = Promise.resolve(), changed: NonNullable<ReturnType<NonNullable<typeof speedOf>>> | null = null, later: NodeJS.Timeout | undefined
   const full = () => !host.isDestroyed() && host.isFullScreen()
+  let bright = false, lit: Hdr | null = null
+  if (kept.hdr === "ours") { hdrOf?.(id)?.set(false); keep({hdr: undefined}) }   // the app was cut off before it could put HDR back
+  const light = async (on: boolean) => {
+    if (!on && lit) { await lit.set(false); lit = null; keep({hdr: undefined}) }
+    if (!on || lit) return
+    const screen = hdrOf?.(id)
+    if (!screen?.can || screen.on) return
+    keep({hdr: "ours"})
+    if (await screen.set(true)) lit = screen; else keep({hdr: undefined})
+  }
+  host.on("close", () => { if (lit) { lit.setNow(false); lit = null; keep({hdr: undefined}) } })
   const follow = async () => {
+    const film = full() && fps > 0
+    if (film) await light(bright)
     if (!full() || !fps) { await changed?.set(0); changed = null }
     else { const screen = speedOf?.(id), hz = screen ? rateFor(fps, screen.now, screen.all) : 0; if (hz && await screen!.set(hz)) changed = screen! }
+    if (!film) await light(false)
     if (!host.isDestroyed()) tell({name: "screen-hz", data: speedOf?.(id)?.now ?? null})
   }
   pace = () => { clearTimeout(later); later = setTimeout(() => { turn = turn.then(follow).catch(() => {}) }, full() && !fps ? 5000 : 0) }
   for (const e of ["enter-full-screen", "leave-full-screen"] as const) host.on(e as "resize", () => pace())
-  mpv = new Mpv(PLAYER, id, what => { tell(what); if (what.name === "container-fps") { fps = Number(what.data) || 0; pace() } }, SHADERS, join(app.getPath("userData"), "mpv"), app.userAgentFallback, process.env.BINJY_MPV_MORE?.split(" "))
+  mpv = new Mpv(PLAYER, id, what => { tell(what); if (what.name === "container-fps") { fps = Number(what.data) || 0; pace() } if (what.name === "video-params" && what.data) { bright = /pq|hlg/.test((what.data as {gamma?: string}).gamma ?? ""); pace() } }, SHADERS, join(app.getPath("userData"), "mpv"), app.userAgentFallback, process.env.BINJY_MPV_MORE?.split(" "))
   win.webContents.on("did-start-navigation", e => { if (e.isMainFrame && !e.isSameDocument) mpv?.stop() })
   fit()
 }

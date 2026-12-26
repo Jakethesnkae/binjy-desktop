@@ -6,6 +6,7 @@ import type {AddressInfo} from "node:net"
 import {tmpdir} from "node:os"
 import {join, resolve} from "node:path"
 import {_electron, type ElectronApplication, type Page} from "playwright"
+import {hdrOf} from "../src/hdr.ts"
 import {rateFor, speedOf} from "../src/rate.ts"
 
 const listen = (binjy: boolean, port = 0) => new Promise<Server>(ok => {
@@ -62,6 +63,11 @@ if (speedOf) await step("sets the screen's speed and puts it back", async () => 
   assert.ok(was.all.includes(was.now))
   for (const hz of was.all) { assert.ok(await was.set(hz), `set ${hz}`); assert.equal(speedOf!("0")!.now, hz) }
   assert.ok(await was.set(0)); assert.equal(speedOf!("0")!.now, was.now)
+})
+
+if (hdrOf) await step("knows whether the screen can do HDR", async () => {
+  const s = hdrOf!("0"); console.log("  ", s); assert.ok(s, "no answer about HDR")
+  if (s.can) for (const on of [!s.on, s.on]) { assert.ok(await s.set(on)); assert.equal(hdrOf!("0")!.on, on) }
 })
 
 /** How uneven a small patch of the screen is. */
