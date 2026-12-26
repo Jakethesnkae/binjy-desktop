@@ -1,4 +1,4 @@
-// What a person can set for the player: the same choices as Plezy's app for Windows, starting from the same values. Binjy's page draws them from this list.
+// What a person can set for the player: the same choices as Plezy's app for Windows, starting from the same values, except for a steadier HDR picture. Binjy's page draws them from this list.
 export type Value = boolean | number | string
 export type Setting = {name: string, group: string, title: string, sub: string, value: Value, choices?: [Value, string][], range?: [number, number], unit?: string}
 
@@ -16,7 +16,7 @@ const PICTURE = "Video and display", SOUND = "Audio", WORDS = "Subtitles"
 export const SETTINGS: Setting[] = [
   {name: "hwdec", group: PICTURE, title: "Hardware decoding", sub: "Lets the graphics card do the work. Off only if the picture is broken", value: true},
   {name: "hdr", group: PICTURE, title: "HDR", sub: "Sends HDR to the screen when Windows has HDR on. Off: always fitted to a normal screen", value: true},
-  {name: "tone", group: PICTURE, title: "HDR on a normal screen", sub: "How bright HDR and Dolby Vision films look. Steady: a color looks the same in every scene. By scene: bright things in the picture darken the rest", value: "scene", choices: [["steady", "Steady, like Silo"], ["scene", "By scene, like Plezy"]]},
+  {name: "tone", group: PICTURE, title: "HDR on a normal screen", sub: "How bright HDR and Dolby Vision films look. Steady: a color looks the same in every scene. By scene: bright things in the picture darken the rest", value: "steady", choices: [["steady", "Steady, like Silo"], ["scene", "By scene, like Plezy"]]},
   {name: "refresh", group: PICTURE, title: "Match refresh rate", sub: "In full screen, sets the screen to the film's own speed", value: false},
   {name: "dynamic", group: PICTURE, title: "Match dynamic range", sub: "In full screen, switches Windows' HDR on for an HDR film, and back after", value: false},
   {name: "delay", group: PICTURE, title: "Display switch delay", sub: "How long the film waits after either of these two", value: 0, range: [0, 10], unit: "s"},
