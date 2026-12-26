@@ -7,7 +7,7 @@ import {addressOf, findBinjy} from "./address.ts"
 import {Mpv} from "./mpv.ts"
 import {hdrOf, type Hdr} from "./hdr.ts"
 import {rateFor, speedOf} from "./rate.ts"
-import {heard, home, near} from "./near.ts"
+import {carry, heard, home, near, who} from "./near.ts"
 import {fits, SETTINGS, valuesOf, type Values} from "./settings.ts"
 import {updates, type Updates} from "./update.ts"
 
@@ -133,8 +133,10 @@ function layers(host: BaseWindow, win: BrowserWindow) {
 const trusted = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => !!win && e.sender === win.webContents && e.senderFrame === win.webContents.mainFrame && addressOf(e.senderFrame!.url) === server
 const web = (url: unknown) => typeof url === "string" && /^https?:\/\//i.test(url) && URL.canParse(url) ? url : ""
 ipcMain.on("own-settings", e => { const v = valuesOf(kept.player); if (trusted(e) && mpv) void heard(); e.returnValue = trusted(e) && mpv ? {list: SETTINGS.map(s => ({...s, value: v[s.name]})), update: news?.now()} : null })
-ipcMain.handle("near", e => trusted(e) ? near() : [])
+ipcMain.handle("near", async e => trusted(e) ? Promise.all((await near()).map(async n => ({...n, ...await who(n.address)}))) : [])
 ipcMain.handle("home", (e, o) => trusted(e) ? home(o) : "")
+ipcMain.handle("who", (e, address) => trusted(e) ? who(address) : null)
+ipcMain.handle("carry", (e, o) => trusted(e) && o ? carry(o) : {status: 0})
 ipcMain.on("own", (e, what: string, o: any) => {
   if (!trusted(e) || !mpv) return
   if (what === "stop") mpv.stop()
