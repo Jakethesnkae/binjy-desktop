@@ -36,7 +36,7 @@ export class Mpv {
     this.reach(pipe, run, 0)
     WATCHED.forEach((name, n) => this.send("observe_property", n + 1, name))
     for (const [name, value] of this.kept) this.send("set_property", name, value)
-    this.sharpen(); this.send("request_log_messages", "warn")
+    this.sharpen(); this.send("request_log_messages", "v")
   }
   private reach(pipe: string, run: ChildProcess, tries: number) {
     if (this.run !== run) return
@@ -48,9 +48,9 @@ export class Mpv {
   }
   private send(...command: unknown[]) { const text = JSON.stringify({command}) + "\n"; this.line ? this.line.write(text) : this.waiting.push(text) }
 
-  private heard(m: {event?: string, name?: string, data?: unknown, reason?: string, prefix?: string, text?: string}) {
+  private heard(m: {event?: string, name?: string, data?: unknown, reason?: string, prefix?: string, level?: string, text?: string}) {
     // What went wrong, for the page to show. Never an address, because the sign-in is in there.
-    if (m.event === "log-message" && /^(ffmpeg|stream|lavf|cplayer|tls)/.test(m.prefix ?? "") && m.text && (!this.why || /HTTP error|certificate|timed out|refused|resolve/i.test(m.text))) this.why = m.text.replace(/\S+:\/\/\S+|https?: /g, "").replace(/\s+/g, " ").trim().slice(0, 160)
+    if (m.event === "log-message" && m.text && (/HTTP error \d|certificate|timed out|refused|failed to resolve/i.test(m.text) || !this.why && /^(warn|error|fatal)$/.test(m.level ?? "") && /^(stream|lavf|cplayer)/.test(m.prefix ?? ""))) this.why = m.text.replace(/\S+:\/\/\S+|https?: /g, "").replace(/\s+/g, " ").trim().slice(0, 160)
     if (m.event === "file-loaded" || m.event === "video-reconfig") this.lift()
     if (m.event === "file-loaded") { if (this.subs) this.send("sub-add", this.subs, "select"); this.tell({name: "loaded"}) }
     else if (m.event === "playback-restart") { this.toldAt = 0; this.tell({name: "ready"}) }

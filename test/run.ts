@@ -121,7 +121,7 @@ try {
     await page.evaluate(() => { const p = (window as any).binjyPlayer; p.set("pause", true); p.load({url: "file:///etc/passwd", start: 0}); p.load({url: location.origin + "/missing", start: 0}) })
     await page.waitForFunction(() => (window as any).events.at(-1) === "failed")
     assert.deepEqual(await page.evaluate(() => (window as any).events), ["loaded", "ready", "ready", "failed"])
-    const why = await page.evaluate(() => (window as any).why); console.log("  ", why); assert.match(why, /403/); assert.doesNotMatch(why, /\/\/|127\.0/)
+    const why = await page.evaluate(() => (window as any).why); console.log("  ", why); assert.match(why, /403/, why + "\n" + readFileSync(LOG, "utf8").split("\n").filter(l => /missing|HTTP|403|Failed/i.test(l)).slice(-12).join("\n")); assert.doesNotMatch(why, /\/\/|127\.0/)
   })
   // Without its Dolby part, this film would be brown. The filter only works on a film smaller than the screen, so it's tried in full screen.
   if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("shows Dolby Vision in its own colors, also with sharper upscaling", async () => {
