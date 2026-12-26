@@ -19,6 +19,9 @@ The warnings appear because the app isn't signed with a paid certificate from Mi
 ## Good to know
 
 - **Another Binjy:** *Settings, Change Binjy*, or *View, Change address* in the menu. On Windows and Linux, Alt shows the menu.
+- **Windows plays films with [mpv](https://mpv.io)**, like Plex's and Plezy's own apps: 4K HEVC as it is, HDR when Windows has HDR switched on, and all soundtracks and
+  subtitles of the file. For Dolby, Atmos and DTS on a receiver or soundbar, switch on *Settings, Video playback, Original sound to a receiver*. On Mac and Linux the
+  built-in browser engine plays them, as on the website.
 - **Google sign-in** doesn't work inside apps. To get a password for such an account, use *Forgot your password?*.
 - **Updates:** Binjy's pages are always the newest. The app itself doesn't update by itself yet, so download it again for a new version.
 - An address without `http://` or `https://` in front gets `https`, except for ones at home such as `192.168.1.20:8000`. Over plain `http`, anyone
@@ -36,7 +39,10 @@ npm run pack   # makes the installer for this computer, in release/
 ```
 
 - `src/main.ts`: the window, the menu, and which pages may open in it
+- `src/mpv.ts`, `src/preload.cts`: runs mpv and connects it to Binjy's page. `npm run mpv` fetches it on Windows, from the mpv project, and checks its fingerprint
 - `src/address.ts`: which addresses are accepted, and whether Binjy answers there. The same file as in the Android app
 - `page/`: the screen that asks for an address
 
 Binjy's page gets no access to the computer: it runs in Chromium's sandbox, without Node, and links to other sites open in your browser.
+
+mpv comes unchanged from [its own project](https://github.com/mpv-player/mpv/releases/tag/v0.42.0) and runs as a separate program under the GPL. Its license and the address of its source code lie next to it in the app's `resources/mpv` folder.

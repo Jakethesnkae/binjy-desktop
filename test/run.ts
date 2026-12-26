@@ -39,6 +39,7 @@ const step = async (what: string, run: () => Promise<unknown>) => { await run();
 // On Windows the app brings mpv. Elsewhere BINJY_MPV can point to one, to test the same thing.
 const OWN = process.env.BINJY_MPV ??= process.platform === "win32" && existsSync("vendor/mpv/mpv.exe") ? join(process.cwd(), "vendor/mpv/mpv.exe") : ""
 if (!OWN) delete process.env.BINJY_MPV
+else process.env.BINJY_MPV_MORE ??= "--ao=null"   // build machines have no sound card
 /** What is really on the screen, at a place in the window from 0 to 1: how much red, green and blue. */
 const seen = (x: number, y: number) => app.evaluate(async ({desktopCapturer, screen, BaseWindow}, [x, y]) => {
   const {size, scaleFactor: k} = screen.getPrimaryDisplay(), b = BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.getContentBounds()
