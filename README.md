@@ -22,7 +22,8 @@ The warnings appear because the app isn't signed with a paid certificate from Mi
 - **Windows plays films with [mpv](https://mpv.io)**, like Plex's and Plezy's own apps: 4K HEVC as it is, HDR when Windows has HDR switched on, and all soundtracks and
   subtitles of the file. Dolby Vision films show in their right colors, sent as HDR10 because Windows gives players like this no way to send Dolby Vision itself.
   *Settings, Video playback* has the same choices as Plezy, starting from the same values: HDR, matching the screen's refresh rate and dynamic range, sharper pictures (NVScaler,
-  ArtCNN, Anime4K), passthrough of Dolby, Atmos and DTS, channels, loudness and subtitles. *Less film grain* is Binjy's own. On Mac and Linux the
+  ArtCNN, Anime4K), passthrough of Dolby, Atmos and DTS, channels, loudness and subtitles. *Less film grain* is Binjy's own, and so is *HDR on a normal screen*:
+  *Steady* keeps a color the same in every scene, where mpv's own way darkens it when something bright is in the picture. On Mac and Linux the
   built-in browser engine plays them, as on the website.
 - **Google sign-in** doesn't work inside apps. To get a password for such an account, use *Forgot your password?*.
 - **Updates:** Binjy's pages are always the newest. The Windows app looks for a newer version of itself, fetches it in the background, and installs it when you close it or press
