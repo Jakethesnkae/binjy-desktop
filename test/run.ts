@@ -1,10 +1,10 @@
-// Uses the real app against a small stand-in for Binjy: npm test. With PICTURES=1 it also keeps what it saw.
+// Uses the real app against a small stand-in for Binjy: npm test. With PICTURES=1 it also keeps what it saw. BINJY_APP=release/… tests the packed app.
 import assert from "node:assert/strict"
 import {existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync} from "node:fs"
 import {createServer, type Server} from "node:http"
 import type {AddressInfo} from "node:net"
 import {tmpdir} from "node:os"
-import {join} from "node:path"
+import {join, resolve} from "node:path"
 import {_electron, type ElectronApplication, type Page} from "playwright"
 
 const listen = (binjy: boolean, port = 0) => new Promise<Server>(ok => {
@@ -23,10 +23,11 @@ const at = (s: Server) => "http://127.0.0.1:" + (s.address() as AddressInfo).por
 const pictures = process.env.PICTURES ? "test/pictures" : ""
 if (pictures) mkdirSync(pictures, {recursive: true})
 
+const PACKED = process.env.BINJY_APP && resolve(process.env.BINJY_APP)
 let app: ElectronApplication, page: Page
 async function start(data: string) {
   // No name on the internet leads anywhere here, so the test never touches the real Binjy.
-  app = await _electron.launch({args: [".", "--user-data-dir=" + data, "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1", ...(process.env.CI && process.platform === "linux" || process.getuid?.() === 0 ? ["--no-sandbox"] : [])]})
+  app = await _electron.launch({executablePath: PACKED, args: [...(PACKED ? [] : ["."]), "--user-data-dir=" + data, "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1", ...(process.env.CI && process.platform === "linux" || process.getuid?.() === 0 ? ["--no-sandbox"] : [])]})
   page = await app.firstWindow(); page.setDefaultTimeout(20000)
   await app.evaluate(({shell}) => { (globalThis as any).outside = []; shell.openExternal = async (url: string) => { (globalThis as any).outside.push(url) } })
 }
@@ -37,9 +38,9 @@ const shot = async (name: string) => { if (pictures) await page.screenshot({path
 const step = async (what: string, run: () => Promise<unknown>) => { await run(); console.log("ok", what) }
 
 // On Windows the app brings mpv. Elsewhere BINJY_MPV can point to one, to test the same thing.
-const OWN = process.env.BINJY_MPV ??= process.platform === "win32" && existsSync("vendor/mpv/mpv.exe") ? join(process.cwd(), "vendor/mpv/mpv.exe") : ""
-if (!OWN) delete process.env.BINJY_MPV
-else process.env.BINJY_MPV_MORE ??= "--ao=null"   // build machines have no sound card
+const OWN = process.env.BINJY_MPV ??= process.platform === "win32" && (PACKED || existsSync("vendor/mpv/mpv.exe")) ? PACKED ? join(PACKED, "../resources/mpv/mpv.exe") : join(process.cwd(), "vendor/mpv/mpv.exe") : ""
+if (!OWN || PACKED && process.platform === "win32") delete process.env.BINJY_MPV   // the packed app has to find its own
+if (OWN) process.env.BINJY_MPV_MORE ??= "--ao=null"   // build machines have no sound card
 /** What is really on the screen, at a place in the window from 0 to 1: how much red, green and blue. */
 const seen = (x: number, y: number) => app.evaluate(async ({desktopCapturer, screen, BaseWindow}, [x, y]) => {
   const {size, scaleFactor: k} = screen.getPrimaryDisplay(), b = BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.getContentBounds()
