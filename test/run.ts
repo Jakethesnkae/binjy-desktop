@@ -221,6 +221,18 @@ try {
     const bad = readFileSync(LOG, "utf8").split("\n").filter(l => /property.*(not found|unavailable|error)|parsing option|Invalid value|out of range/i.test(l)); assert.deepEqual(bad, [])
     await page.evaluate(() => { const p = (window as any).binjyPlayer; for (const s of p.settings.list) p.change(s.name, s.value) })
   })
+  // Pretend servers on this computer, which hear a question to everyone too.
+  if (OWN) await step("finds servers on the network", async () => {
+    const shut = [["who is EmbyServer?", {Address: "http://192.0.2.1:8096", Id: "e", Name: "Jay's server"}], ["who is JellyfinServer?", {Address: "http://192.0.2.2:8096", Id: "j", Name: "Den"}]].map(([ask, says]) => {
+      const s = createSocket({type: "udp4", reuseAddr: true}); s.on("message", (d, from) => { if (d.toString() === ask) s.send(JSON.stringify(says), from.port, from.address) }); s.bind(7359); return s
+    })
+    const silo = createSocket({type: "udp4", reuseAddr: true}); shut.push(silo)
+    silo.on("message", (d, from) => { if (from.port === 5353 && d.equals(SILO)) silo.send(Buffer.concat([Buffer.from([0, 0, 132, 0, 0, 0, 0, 1, 0, 0, 0, 0]), d.subarray(12)]), 5353, "224.0.0.251") })
+    await new Promise<void>(ok => silo.bind(5353, () => { silo.addMembership("224.0.0.251"); ok() }))
+    const got: {type: string, address: string}[] = await page.evaluate(() => (window as any).binjyPlayer.near()); for (const s of shut) s.close()
+    console.log("  ", JSON.stringify(got)); const has = (type: string, address: RegExp) => assert.ok(got.some(g => g.type === type && address.test(g.address)), type)
+    has("emby", /192\.0\.2\.1|:8096/); has("jellyfin", /192\.0\.2\.2|:8096/); has("silo", /:8096$/)
+  })
   await step("Change Binjy", async () => { await page.goto(at(one) + "/"); await press("#servers"); await heading("Where is your Binjy?"); assert.equal(await page.evaluate(() => typeof (window as any).binjyPlayer), "undefined"); await page.fill("input", at(two)); await press("form button"); await page.waitForURL(at(two) + "/") })
   await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setBounds({x: 40, y: 50, width: 900, height: 620}))
   await page.waitForTimeout(500); await app.close()
@@ -239,18 +251,6 @@ try {
   await app.close()
   writeFileSync(join(data, "binjy.json"), "not json")
   await step("starts with a broken settings file", async () => { await start(data); await heading("Can't reach https://app.metadb.net"); await app.close() })
-  // Pretend servers on this computer, which hear a question to everyone too.
-  if (OWN) await step("finds servers on the network", async () => {
-    const shut = [["who is EmbyServer?", {Address: "http://192.0.2.1:8096", Id: "e", Name: "Jay's server"}], ["who is JellyfinServer?", {Address: "http://192.0.2.2:8096", Id: "j", Name: "Den"}]].map(([ask, says]) => {
-      const s = createSocket({type: "udp4", reuseAddr: true}); s.on("message", (d, from) => { if (d.toString() === ask) s.send(JSON.stringify(says), from.port, from.address) }); s.bind(7359); return s
-    })
-    const silo = createSocket({type: "udp4", reuseAddr: true}); shut.push(silo)
-    silo.on("message", (d, from) => { if (from.port === 5353 && d.equals(SILO)) silo.send(Buffer.concat([Buffer.from([0, 0, 132, 0, 0, 0, 0, 1, 0, 0, 0, 0]), d.subarray(12)]), 5353, "224.0.0.251") })
-    await new Promise<void>(ok => silo.bind(5353, () => { silo.addMembership("224.0.0.251"); ok() }))
-    const got: {type: string, address: string}[] = await page.evaluate(() => (window as any).binjyPlayer.near()); for (const s of shut) s.close()
-    console.log("  ", JSON.stringify(got)); const has = (type: string, address: RegExp) => assert.ok(got.some(g => g.type === type && address.test(g.address)), type)
-    has("emby", /192\.0\.2\.1|:8096/); has("jellyfin", /192\.0\.2\.2|:8096/); has("silo", /:8096$/)
-  })
   // The packed app finds a newer version, checks its fingerprint, installs it and starts it. The newer one here is the same installer under a higher number.
   if (PACKED && process.platform === "win32") await step("updates itself", async () => {
     const exe = readFileSync("release/Binjy-win-x64.exe"), yml = readFileSync("release/latest.yml", "utf8").replace(/^version: .*/m, "version: 99.0.0"); let bad = true
