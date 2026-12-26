@@ -10,7 +10,8 @@ jobs:
   build:
     strategy:
       fail-fast: false
-      matrix: {os: [windows-2025, macos-15, ubuntu-24.04]}
+      # GitHub can take very long to start a Mac, so that one is only built when someone starts this by hand.
+      matrix: {os: "${{fromJSON(github.event_name == 'workflow_dispatch' && '[\"windows-2025\", \"macos-15\", \"ubuntu-24.04\"]' || '[\"windows-2025\", \"ubuntu-24.04\"]')}}"}
     runs-on: ${{matrix.os}}
     timeout-minutes: 30
     steps:
