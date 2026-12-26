@@ -10,6 +10,14 @@ type Told = (what: {name: string, data?: unknown}) => void
 const WATCHED = ["time-pos", "duration", "demuxer-cache-time", "eof-reached", "paused-for-cache", "video-params", "video-target-params", "audio-out-params", "audio-codec-name", "hwdec-current", "estimated-vf-fps", "container-fps", "frame-drop-count"]
 const hint = (s: Settings) => s.hdr ? "auto" : "no", spdif = (s: Settings) => s.spdif ? "ac3,eac3,dts-hd,truehd" : ""
 
+// Electron keeps an empty layer in every window, and Windows puts mpv's window underneath it. This lifts mpv's to the top.
+const lift = process.platform !== "win32" ? () => {} : await import("koffi").then(({default: koffi}) => {
+  const user32 = koffi.load("user32.dll")
+  const find = user32.func("intptr_t __stdcall FindWindowExW(intptr_t parent, intptr_t after, str16 kind, str16 title)")
+  const place = user32.func("bool __stdcall SetWindowPos(intptr_t window, intptr_t after, int x, int y, int width, int height, uint32_t how)")
+  return (window: string) => { const own = find(BigInt(window), 0, "mpv", null); if (own) place(own, 0, 0, 0, 0, 0, 0x4013) }   // only the order: no move, no size, no focus, don't wait
+})
+
 export class Mpv {
   private run: ChildProcess | null = null; private line: Socket | null = null; private waiting: string[] = []; private kept = new Map<string, unknown>(); private subs = ""; private toldAt = 0; private playing = false
   constructor(private program: string, private window: string, private settings: Settings, private tell: Told, private more: string[] = []) {}
@@ -38,6 +46,7 @@ export class Mpv {
   private send(...command: unknown[]) { const text = JSON.stringify({command}) + "\n"; this.line ? this.line.write(text) : this.waiting.push(text) }
 
   private heard(m: {event?: string, name?: string, data?: unknown, reason?: string}) {
+    if (m.event === "file-loaded" || m.event === "video-reconfig") this.lift()
     if (m.event === "file-loaded") { if (this.subs) this.send("sub-add", this.subs, "select"); this.tell({name: "loaded"}) }
     else if (m.event === "playback-restart") { this.toldAt = 0; this.tell({name: "ready"}) }
     else if (m.event === "end-file" && m.reason === "error") { this.playing = false; this.tell({name: "failed"}) }
@@ -55,6 +64,7 @@ export class Mpv {
     this.send("set_property", "start", String(start)); this.send("set_property", "aid", pick?.audio || "auto"); this.send("set_property", "sid", pick?.sub || "no")
     this.send("loadfile", url, "replace")
   }
+  lift() { if (this.run) lift(this.window) }
   stop() { this.playing = false; if (this.run) this.send("stop") }
   seek(to: number) { this.send("seek", to, "absolute") }
   set(name: string, value: unknown) { this.kept.set(name, value); if (this.run) this.send("set_property", name, value) }

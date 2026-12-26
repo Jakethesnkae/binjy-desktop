@@ -4,7 +4,10 @@
   "version": "0.2.0",
   "description": "Binjy for Windows, Mac and Linux",
   "homepage": "https://github.com/Jakethesnkae/binjy-desktop",
-  "author": {"name": "Jakethesnkae", "email": "Jakethesnkae@users.noreply.github.com"},
+  "author": {
+    "name": "Jakethesnkae",
+    "email": "Jakethesnkae@users.noreply.github.com"
+  },
   "private": true,
   "type": "module",
   "main": "dist/main.js",
@@ -24,15 +27,61 @@
     "typescript": "7.1.2"
   },
   "build": {
-    "directories": {"output": "release"},
+    "directories": {
+      "output": "release"
+    },
     "appId": "io.github.jakethesnkae.binjy.desktop",
     "artifactName": "Binjy-${os}-${arch}.${ext}",
-    "files": ["dist", "page", "package.json"],
+    "files": [
+      "dist",
+      "page",
+      "package.json"
+    ],
     "publish": null,
-    "electronLanguages": ["en", "en-US"],
-    "win": {"target": ["nsis"], "extraResources": [{"from": "vendor/mpv", "to": "mpv"}]},
-    "nsis": {"oneClick": true},
-    "mac": {"target": [{"target": "dmg", "arch": ["arm64", "x64"]}], "identity": "-", "category": "public.app-category.entertainment", "darkModeSupport": true},
-    "linux": {"target": ["AppImage", "deb"], "category": "AudioVideo", "syncDesktopName": true, "synopsis": "Watch your Plex, Jellyfin, Emby and Silo"}
+    "npmRebuild": false,
+    "electronLanguages": [
+      "en",
+      "en-US"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "extraResources": [
+        {
+          "from": "vendor/mpv",
+          "to": "mpv"
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "identity": "-",
+      "category": "public.app-category.entertainment",
+      "darkModeSupport": true
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "AudioVideo",
+      "syncDesktopName": true,
+      "synopsis": "Watch your Plex, Jellyfin, Emby and Silo"
+    }
+  },
+  "dependencies": {
+    "koffi": "3.5.1"
   }
 }

@@ -21,7 +21,7 @@ static string D(IntPtr h){var c=new StringBuilder(99);var t=new StringBuilder(99
 public static string All(){var o=new StringBuilder();EnumWindows((h,l)=>{var c=new StringBuilder(99);GetClassName(h,c,99);if(IsWindowVisible(h)&&(c.ToString().StartsWith("Chrome_W")||c.ToString().StartsWith("mpv"))){o.Append("TOP "+D(h)+"|");EnumChildWindows(h,(k,m)=>{o.Append("  - "+D(k)+"|");return true;},IntPtr.Zero);}return true;},IntPtr.Zero);return o.ToString();}}
 "@
 [W]::All()`
-  for (const more of ["", "--vo=gpu", "--vo=gpu-next --d3d11-flip=no", "--vo=gpu-next --gpu-api=vulkan", "--vo=direct3d", "HIDE"]) try {
+  for (const more of ["", "HIDE"]) try {
     process.env.BINJY_MPV_MORE = "--ao=null --log-file=" + join(process.cwd(), "mpv.log") + (more && more !== "HIDE" ? " " + more : "")
     const data = mkdtempSync(join(tmpdir(), "why-")); writeFileSync(join(data, "binjy.json"), JSON.stringify({server: at}))
     const app = await _electron.launch({args: [".", "--user-data-dir=" + data]}), page = await app.firstWindow()

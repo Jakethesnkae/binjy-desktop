@@ -83,7 +83,7 @@ function show() {
 
 /** Keeps the page exactly on top of the window with the frame, and starts the player behind it. */
 function layers(host: BaseWindow, win: BrowserWindow) {
-  const fit = () => { if (!host.isDestroyed() && !win.isDestroyed() && !host.isMinimized()) win.setBounds(host.getContentBounds()) }
+  const fit = () => { if (!host.isDestroyed() && !win.isDestroyed() && !host.isMinimized()) win.setBounds(host.getContentBounds()); mpv?.lift() }
   for (const e of ["resize", "move", "maximize", "unmaximize", "restore", "show", "enter-full-screen", "leave-full-screen"] as const) host.on(e as "resize", () => { fit(); setTimeout(fit, 60) })
   host.on("focus", () => { if (!win.isDestroyed()) win.focus() })
   host.on("leave-full-screen", () => { win.webContents.executeJavaScript("document.fullscreenElement && document.exitFullscreen()").catch(() => {}) })
