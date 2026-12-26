@@ -1,0 +1,42 @@
+# Binjy for Windows, Mac and Linux
+
+[Binjy](https://github.com/Jakethesnkae/Binjy) in a window of its own. It opens `app.metadb.net`, where anyone can make an account. Any other Binjy works too.
+
+## Install
+
+Download the file for your computer from [Releases](https://github.com/Jakethesnkae/binjy-desktop/releases/latest):
+
+| Computer | File | The first time |
+|---|---|---|
+| Windows 10 or 11 | `Binjy-win-x64.exe` | Windows warns about an unknown app: *More info*, then *Run anyway* |
+| Mac with an Apple chip | `Binjy-mac-arm64.dmg` | Drag Binjy to Applications and open it. Then *System Settings*, *Privacy & Security*, *Open Anyway* |
+| Mac with an Intel chip | `Binjy-mac-x64.dmg` | The same |
+| Ubuntu, Debian | `Binjy-linux-amd64.deb` | |
+| Other Linux | `Binjy-linux-x86_64.AppImage` | Allow it to run as a program |
+
+The warnings appear because the app isn't signed with a paid certificate from Microsoft or Apple.
+
+## Good to know
+
+- **Another Binjy:** *Settings, Change Binjy*, or *View, Change address* in the menu. On Windows and Linux, Alt shows the menu.
+- **Google sign-in** doesn't work inside apps. To get a password for such an account, use *Forgot your password?*.
+- **Updates:** Binjy's pages are always the newest. The app itself doesn't update by itself yet, so download it again for a new version.
+- An address without `http://` or `https://` in front gets `https`, except for ones at home such as `192.168.1.20:8000`. Over plain `http`, anyone
+  on the same network could read what's sent.
+
+## Build it yourself
+
+With Node 24:
+
+```sh
+npm ci
+npm start      # opens the app
+npm test       # uses the real app against a small stand-in for Binjy
+npm run pack   # makes the installer for this computer, in release/
+```
+
+- `src/main.ts`: the window, the menu, and which pages may open in it
+- `src/address.ts`: which addresses are accepted, and whether Binjy answers there. The same file as in the Android app
+- `page/`: the screen that asks for an address
+
+Binjy's page gets no access to the computer: it runs in Chromium's sandbox, without Node, and links to other sites open in your browser.

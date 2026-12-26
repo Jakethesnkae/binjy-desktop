@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'">
+<title>Binjy</title>
+<link rel="stylesheet" href="address.css">
+<main>
+  <img src="icon.png" alt="" width="76" height="76">
+  <h1></h1><p id="about"></p>
+  <form><input aria-label="Address" autocomplete="off" autocapitalize="none" spellcheck="false"><button class="main">Connect</button></form>
+  <p id="note" role="alert"></p>
+  <div id="lost" hidden><button class="main" id="again">Try again</button><button id="change">Change address</button></div>
+</main>
+<script src="address.js"></script>
+</html>

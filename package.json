@@ -1,0 +1,37 @@
+{
+  "name": "binjy-desktop",
+  "productName": "Binjy",
+  "version": "0.1.0",
+  "description": "Binjy for Windows, Mac and Linux",
+  "homepage": "https://github.com/Jakethesnkae/binjy-desktop",
+  "author": {"name": "Jakethesnkae", "email": "Jakethesnkae@users.noreply.github.com"},
+  "private": true,
+  "type": "module",
+  "main": "dist/main.js",
+  "desktopName": "binjy-desktop.desktop",
+  "scripts": {
+    "build": "tsc",
+    "start": "npm run build && electron .",
+    "test": "npm run build && node test/run.ts",
+    "pack": "npm run build && electron-builder --publish never"
+  },
+  "devDependencies": {
+    "@types/node": "^24.9.0",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "playwright": "1.66.1",
+    "typescript": "7.1.2"
+  },
+  "build": {
+    "directories": {"output": "release"},
+    "appId": "io.github.jakethesnkae.binjy.desktop",
+    "artifactName": "Binjy-${os}-${arch}.${ext}",
+    "files": ["dist", "page", "package.json"],
+    "publish": null,
+    "electronLanguages": ["en", "en-US"],
+    "win": {"target": ["nsis"]},
+    "nsis": {"oneClick": true},
+    "mac": {"target": [{"target": "dmg", "arch": ["arm64", "x64"]}], "identity": "-", "category": "public.app-category.entertainment", "darkModeSupport": true},
+    "linux": {"target": ["AppImage", "deb"], "category": "AudioVideo", "syncDesktopName": true, "synopsis": "Watch your Plex, Jellyfin, Emby and Silo"}
+  }
+}

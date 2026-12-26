@@ -1,0 +1,47 @@
+# Makes and tests the app on each kind of computer. What passes on main becomes the download on the Releases page.
+name: build
+on:
+  push: {branches: [main]}
+  pull_request:
+  workflow_dispatch:
+permissions: {contents: read}
+concurrency: {group: "${{github.ref}}", cancel-in-progress: true}
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix: {os: [windows-2025, macos-15, ubuntu-24.04]}
+    runs-on: ${{matrix.os}}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: {node-version: 24, cache: npm}
+      - run: npm ci
+      - if: runner.os == 'Linux'
+        run: PICTURES=1 xvfb-run -a npm test
+      - if: runner.os != 'Linux'
+        shell: bash
+        run: PICTURES=1 npm test
+      - run: npm run pack
+      - uses: actions/upload-artifact@v7
+        with: {name: "app-${{runner.os}}", path: "release/Binjy-*.*", if-no-files-found: error}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: {name: "pictures-${{runner.os}}", path: "test/pictures/*.png"}
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions: {contents: write}
+    env: {GH_TOKEN: "${{github.token}}", GH_REPO: "${{github.repository}}"}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: {pattern: "app-*", merge-multiple: true, path: files}
+      # A version stays as it was published. A push with the same version replaces its files, and never takes the download away first.
+      - run: |
+          rm -f files/*.blockmap files/*.yml
+          v=v$(node -p "require('./package.json').version")
+          gh release view "$v" >/dev/null 2>&1 || gh release create "$v" --target "$GITHUB_SHA" --title "Binjy ${v#v}" --notes "Windows: Binjy-win-x64.exe. Mac: Binjy-mac-arm64.dmg, or Binjy-mac-x64.dmg for Macs with an Intel chip. Linux: the AppImage, or the deb for Ubuntu and Debian. The README says how to open it the first time."
+          gh release upload "$v" files/* --clobber
