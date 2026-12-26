@@ -69,8 +69,9 @@ export class Mpv {
 
   /** What depends on whether the film is HDR. NVScaler isn't made for that, and the grain filter only for that. */
   private fit() {
-    // Windows calls a normal screen's white 80, which squeezes an HDR film differently in every scene. 203 is the usual white of an HDR film, so most of it stays as it was made.
-    const white = this.film && this.values.tone === "steady" ? 203 : "auto"
+    // Windows calls a normal screen's white 80, which squeezes an HDR film differently in every scene. By the book an HDR film's white is 203, but most are
+    // made darker and then use a third of the screen. 100 is what films for normal screens are made for.
+    const white = this.film && this.values.tone === "steady" ? 100 : "auto"
     if (white !== this.white) this.send("set_property", "hdr-reference-white", this.white = white)
     const use = this.values.shader === (this.film ? "nvscaler" : "grain") ? [] : shadersOf(this.values.shader)
     if (use.join() === this.shown) return

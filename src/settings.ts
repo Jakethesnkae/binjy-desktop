@@ -49,7 +49,7 @@ export const valuesOf = (kept: unknown): Values => Object.fromEntries(SETTINGS.m
 export function mpvOf(v: Values): Record<string, unknown> {
   const raw = v.passthrough && !v.loudness && v.channels !== "stereo", mix = v.channels !== "original", back = Math.floor(Number(v.back) * 255 / 100).toString(16).padStart(2, "0")
   return {
-    hwdec: v.hwdec ? "auto" : "no", "target-colorspace-hint": v.hdr ? "auto" : "no", "tone-mapping": v.tone === "steady" ? "bt.2390" : "auto", deinterlace: v.deinterlace === "video" ? "auto" : "no",
+    hwdec: v.hwdec ? "auto" : "no", "target-colorspace-hint": v.hdr ? "auto" : "no", "tone-mapping": v.tone === "steady" ? "bt.2390" : "auto", "tone-mapping-knee-offset": 0.5 /* leaves more of the picture alone; only for bt.2390 */, deinterlace: v.deinterlace === "video" ? "auto" : "no",
     af: v.loudness ? "loudnorm=I=-14:TP=-3:LRA=4,format=srate=48000:format=floatp" : "",
     "audio-swresample-o": v.channels === "stereo" ? {center_mix_level: (10 ** ((Number(v.center) - 3) / 20)).toFixed(4)} : {}, "audio-normalize-downmix": mix && !!v.gentle,
     "audio-channels": v.channels === "stereo" ? "stereo" : v.channels === "surround" ? "stereo,5.1" : "auto-safe",

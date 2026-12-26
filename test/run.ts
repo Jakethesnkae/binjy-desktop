@@ -209,8 +209,9 @@ try {
       const dark = (await patches("/scenes.mkv")).all.slice(0, 6); await page.evaluate(() => (window as any).binjyPlayer.set("time", 8)); await page.waitForTimeout(2500)
       const lamp = (await colors()).slice(0, 6), most = Math.max(...dark.slice(0, 5).flat().map((v, n) => Math.abs(v - lamp.flat()[n]))); console.log("  ", tone, "with a lamp", JSON.stringify(lamp), "up to", most, "different"); return most
     }
-    const scene = await change("scene"), steady = await change("steady"); await page.evaluate(() => (window as any).binjyPlayer.change("tone", "steady"))
-    assert.ok(steady <= 4 && scene > 20, `steady ${steady}, by scene ${scene}`)
+    const scene = await change("scene"), steady = await change("steady"), face = (await colors())[0][0]; await page.evaluate(() => (window as any).binjyPlayer.change("tone", "steady"))
+    assert.ok(steady <= 20 && scene > 60, `steady ${steady}, by scene ${scene}`)
+    assert.ok(face >= 170, `a face of 60 nits is too dark: ${face}`)
   })
   // The numbers are the ones in test/sdr.py: nothing may be done to a plain film's colors.
   if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("shows a plain SDR film exactly as it is", async () => {
