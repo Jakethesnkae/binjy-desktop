@@ -1,22 +1,26 @@
 // Binjy in a window of its own. Apart from asking for its address, everything on screen is Binjy's own page.
-import {app, BrowserWindow, dialog, Menu, nativeTheme, screen, session, shell, type MenuItemConstructorOptions, type Rectangle} from "electron"
-import {readFileSync, writeFileSync} from "node:fs"
+import {app, BaseWindow, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, screen, session, shell, type MenuItemConstructorOptions, type Rectangle} from "electron"
+import {existsSync, readFileSync, writeFileSync} from "node:fs"
 import {join} from "node:path"
 import {pathToFileURL} from "node:url"
 import {addressOf, findBinjy} from "./address.ts"
+import {Mpv} from "./mpv.ts"
 
 const USUAL = "https://app.metadb.net"   // what the app opens, until someone changes it to a Binjy of their own
 const ASK = pathToFileURL(join(app.getAppPath(), "page/address.html")).href
 const MAC = process.platform === "darwin"
 
 // ---------- what is remembered
-type Kept = {server?: string, bounds?: Rectangle, full?: boolean}
+type Kept = {server?: string, bounds?: Rectangle, full?: boolean, hdr?: boolean, spdif?: boolean}
 const file = join(app.getPath("userData"), "binjy.json")
 let kept: Kept = {}
 try { kept = JSON.parse(readFileSync(file, "utf8")) ?? {} } catch {}
 const keep = (more: Kept) => { kept = {...kept, ...more}; try { writeFileSync(file, JSON.stringify(kept)) } catch {} }
 
-let win: BrowserWindow | null = null
+// On Windows, mpv plays the video. It draws into the window with the frame (host), and the page lies on top of that in a see-through one (win).
+// Elsewhere there's one window, and the page plays the video itself.
+const PLAYER = process.env.BINJY_MPV ?? join(process.resourcesPath, "mpv/mpv.exe"), LAYERS = (process.platform === "win32" || !!process.env.BINJY_MPV) && existsSync(PLAYER)
+let win: BrowserWindow | null = null, host: BaseWindow | null = null, mpv: Mpv | null = null
 let server = addressOf(kept.server) ?? USUAL
 
 // ---------- going somewhere
@@ -41,13 +45,20 @@ const outside = (url: string) => { if (/^https?:\/\//.test(url)) shell.openExter
 function show() {
   // A window that was on a screen that is gone now starts in the middle of the one that's left.
   const b = kept.bounds, seen = b && screen.getAllDisplays().some(({workArea: a}) => b.x < a.x + a.width - 80 && b.x + b.width > a.x + 80 && b.y >= a.y - 10 && b.y < a.y + a.height - 80)
-  win = new BrowserWindow({width: 1280, height: 800, ...(seen ? b : {}), minWidth: 420, minHeight: 480, backgroundColor: "#101012", title: "Binjy", autoHideMenuBar: true, show: false, webPreferences: {spellcheck: false},   // the spell checker would fetch word lists from Google
-    ...(process.platform === "linux" && {icon: join(app.getAppPath(), "page/icon.png")})})
-  if (kept.full) win.maximize()
-  win.once("ready-to-show", () => win?.show())
-  win.on("close", () => { if (win) keep({bounds: win.getNormalBounds(), full: win.isMaximized()}) })
-  win.on("closed", () => { win = null })
-  win.on("app-command", (_, what) => { if (what === "browser-backward") goBack() })   // the extra button on a mouse
+  const frame = {width: 1280, height: 800, ...(seen ? b : {}), minWidth: 420, minHeight: 480, title: "Binjy", autoHideMenuBar: true, show: false,
+    ...(process.platform === "linux" && {icon: join(app.getAppPath(), "page/icon.png")})}
+  const webPreferences = {spellcheck: false}   // the spell checker would fetch word lists from Google
+  if (LAYERS) {
+    host = new BaseWindow({...frame, backgroundColor: "#000000"})
+    win = new BrowserWindow({parent: host as BrowserWindow, frame: false, transparent: true, hasShadow: false, resizable: false, movable: false, minimizable: false, maximizable: false, skipTaskbar: true, show: false,
+      webPreferences: {...webPreferences, preload: join(app.getAppPath(), "dist/preload.cjs"), disableHtmlFullscreenWindowResize: true}})
+    layers(host, win)
+  } else host = win = new BrowserWindow({...frame, backgroundColor: "#101012", webPreferences})
+  if (kept.full) host.maximize()
+  win.once("ready-to-show", () => { host?.show(); win?.show(); win?.focus() })
+  host.on("close", () => { if (host) keep({bounds: host.getNormalBounds(), full: host.isMaximized()}) })
+  host.on("closed", () => { mpv?.quit(); mpv = null; if (LAYERS) win?.destroy(); win = host = null })
+  for (const one of new Set<BaseWindow>([host, win])) one.on("app-command" as "focus", ((_: unknown, what: string) => { if (what === "browser-backward") goBack() }) as () => void)   // the extra button on a mouse
 
   const page = win.webContents
   page.on("will-navigate", e => {
@@ -70,6 +81,39 @@ function show() {
   open()
 }
 
+/** Keeps the page exactly on top of the window with the frame, and starts the player behind it. */
+function layers(host: BaseWindow, win: BrowserWindow) {
+  const fit = () => { if (!host.isDestroyed() && !win.isDestroyed() && !host.isMinimized()) win.setBounds(host.getContentBounds()) }
+  for (const e of ["resize", "move", "maximize", "unmaximize", "restore", "show", "enter-full-screen", "leave-full-screen"] as const) host.on(e as "resize", () => { fit(); setTimeout(fit, 60) })
+  host.on("focus", () => { if (!win.isDestroyed()) win.focus() })
+  host.on("leave-full-screen", () => { win.webContents.executeJavaScript("document.fullscreenElement && document.exitFullscreen()").catch(() => {}) })
+  win.on("close", e => { if (!host.isDestroyed()) { e.preventDefault(); host.close() } })   // Alt+F4 goes to the page's window
+  win.on("page-title-updated", (_, title) => host.setTitle(title))
+  win.webContents.on("enter-html-full-screen", () => host.setFullScreen(true)); win.webContents.on("leave-html-full-screen", () => host.setFullScreen(false))
+  const id = host.getNativeWindowHandle()
+  mpv = new Mpv(PLAYER, String(id.length === 8 ? id.readBigUInt64LE() : id.readUInt32LE()), {hdr: kept.hdr !== false, spdif: !!kept.spdif}, what => { if (!win.isDestroyed()) win.webContents.send("own", what) }, process.env.BINJY_MPV_MORE?.split(" "))
+  win.webContents.on("did-start-navigation", e => { if (e.isMainFrame && !e.isSameDocument) mpv?.stop() })
+  fit()
+}
+
+/** Only Binjy's own page may use the player, and only for what it needs. */
+const trusted = (e: Electron.IpcMainEvent) => !!win && e.sender === win.webContents && e.senderFrame === win.webContents.mainFrame && addressOf(e.senderFrame.url) === server
+const web = (url: unknown) => typeof url === "string" && /^https?:\/\//i.test(url) && URL.canParse(url) ? url : ""
+ipcMain.on("own-settings", e => { e.returnValue = trusted(e) && mpv ? {hdr: kept.hdr !== false, spdif: !!kept.spdif} : null })
+ipcMain.on("own", (e, what: string, o: any) => {
+  if (!trusted(e) || !mpv) return
+  if (what === "stop") mpv.stop()
+  if (what === "load" && web(o?.url)) mpv.load(web(o.url), Number(o.start) || 0, o.pick ? {audio: Number(o.pick.audio) || 0, sub: Number(o.pick.sub) || 0} : null, web(o.subs))
+  if (what === "set") {
+    const n = Number(o?.value)
+    if (o?.name === "time" && n >= 0) mpv.seek(n)
+    if (o?.name === "pause" || o?.name === "mute") mpv.set(o.name, !!o.value)
+    if (o?.name === "speed" && n >= .25 && n <= 4) mpv.set("speed", n)
+    if (o?.name === "volume" && n >= 0 && n <= 1) mpv.set("volume", Math.cbrt(n) * 100)   // mpv's scale is made for the ear, the page's isn't
+  }
+  if (what === "change" && (o?.name === "hdr" || o?.name === "spdif")) { keep({[o.name]: !!o.on}); mpv.change({hdr: kept.hdr !== false, spdif: !!kept.spdif}) }
+})
+
 function menu() {
   const view: MenuItemConstructorOptions[] = [
     {label: "Back", accelerator: MAC ? "Cmd+[" : "Alt+Left", click: goBack},
@@ -83,7 +127,7 @@ function menu() {
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required")   // another screen of yours may start a film here
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
-  app.on("second-instance", () => { if (win?.isMinimized()) win.restore(); win?.focus() })
+  app.on("second-instance", () => { if (host?.isMinimized()) host.restore(); host?.focus() })
   // Sites see an ordinary Chrome. The last part lets Binjy's own page know where it is.
   app.userAgentFallback = app.userAgentFallback.replace(/ (?:binjy-desktop|Binjy|Electron)\/\S+/gi, "") + ` BinjyDesktop/${app.getVersion()}`
   app.whenReady().then(() => {
@@ -94,6 +138,7 @@ else {
     session.defaultSession.setPermissionCheckHandler((_, what) => fine.includes(what))
     menu(); show()
   }).catch(e => { dialog.showErrorBox("Binjy couldn't start", String(e)); app.quit() })
+  app.on("will-quit", () => mpv?.quit())
   app.on("window-all-closed", () => { if (!MAC) app.quit() })
   app.on("activate", () => { if (!win) show() })
 }

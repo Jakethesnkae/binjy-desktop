@@ -1,0 +1,11 @@
+// What Binjy's page may ask of the player on this computer. The app checks every request again.
+import {contextBridge, ipcRenderer} from "electron"
+
+const settings = ipcRenderer.sendSync("own-settings")   // null for any page that isn't Binjy's
+if (settings) contextBridge.exposeInMainWorld("binjyPlayer", {
+  settings,
+  load: (o: unknown) => ipcRenderer.send("own", "load", o), stop: () => ipcRenderer.send("own", "stop"),
+  set: (name: string, value: unknown) => ipcRenderer.send("own", "set", {name, value}),
+  change: (name: string, on: boolean) => ipcRenderer.send("own", "change", {name, on}),
+  on: (tell: (what: unknown) => void) => { ipcRenderer.on("own", (_, what) => tell(what)) },
+})

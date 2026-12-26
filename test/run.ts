@@ -1,6 +1,6 @@
 // Uses the real app against a small stand-in for Binjy: npm test. With PICTURES=1 it also keeps what it saw.
 import assert from "node:assert/strict"
-import {mkdirSync, mkdtempSync, readFileSync, writeFileSync} from "node:fs"
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync} from "node:fs"
 import {createServer, type Server} from "node:http"
 import type {AddressInfo} from "node:net"
 import {tmpdir} from "node:os"
@@ -10,6 +10,11 @@ import {_electron, type ElectronApplication, type Page} from "playwright"
 const listen = (binjy: boolean, port = 0) => new Promise<Server>(ok => {
   const s = createServer((q, r) => {
     if (q.url === "/api/auth/options") { r.setHeader("Content-Type", "application/json"); return r.end(binjy ? `{"setup":false}` : "{}") }
+    if (q.url === "/film.mkv") {
+      const film = readFileSync("test/film.mkv"), [, from] = q.headers.range?.match(/bytes=(\d+)-/) ?? []
+      r.writeHead(from ? 206 : 200, {"Content-Type": "video/x-matroska", "Accept-Ranges": "bytes", "Content-Length": film.length - Number(from ?? 0), ...(from && {"Content-Range": `bytes ${from}-${film.length - 1}/${film.length}`})})
+      return r.end(film.subarray(Number(from ?? 0)))
+    }
     r.setHeader("Content-Type", "text/html")
     r.end(`<title>Binjy</title><h1>Hello from Binjy</h1><a id="out" href="https://example.com/x">out</a><a id="new" target="_blank" href="https://example.com/new">new</a><a id="own" href="/own">own</a><a id="servers" href="binjy:servers">Change Binjy</a><a id="bad" href="file:///etc/passwd">file</a>`)
   }).listen(port, "127.0.0.1", () => ok(s))
@@ -30,6 +35,17 @@ const press = (id: string) => page.evaluate(id => document.querySelector<HTMLEle
 const heading = (text: string) => page.waitForFunction(t => document.querySelector("h1")?.textContent === t, text)
 const shot = async (name: string) => { if (pictures) await page.screenshot({path: `${pictures}/${process.platform}-${name}.png`}).catch(() => {}) }   // some build machines can't
 const step = async (what: string, run: () => Promise<unknown>) => { await run(); console.log("ok", what) }
+
+// On Windows the app brings mpv. Elsewhere BINJY_MPV can point to one, to test the same thing.
+const OWN = process.env.BINJY_MPV ??= process.platform === "win32" && existsSync("vendor/mpv/mpv.exe") ? join(process.cwd(), "vendor/mpv/mpv.exe") : ""
+if (!OWN) delete process.env.BINJY_MPV
+/** What is really on the screen, at a place in the window from 0 to 1: how much red, green and blue. */
+const seen = (x: number, y: number) => app.evaluate(async ({desktopCapturer, screen, BaseWindow}, [x, y]) => {
+  const {size, scaleFactor: k} = screen.getPrimaryDisplay(), b = BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.getContentBounds()
+  const [{thumbnail: t}] = await desktopCapturer.getSources({types: ["screen"], thumbnailSize: {width: size.width * k, height: size.height * k}})
+  const {width, height} = t.getSize(), at = (Math.round((b.y + b.height * y) / size.height * height) * width + Math.round((b.x + b.width * x) / size.width * width)) * 4, p = t.toBitmap()
+  return [p[at + 2], p[at + 1], p[at]]
+}, [x, y])
 
 const data = mkdtempSync(join(tmpdir(), "binjy-")), one = await listen(true), two = await listen(true), other = await listen(false)
 try {
@@ -62,13 +78,40 @@ try {
     const can = await page.evaluate(() => Object.fromEntries(["avc1.640028", "hvc1.1.6.L120.90", "av01.0.08M.08", "mp4a.40.2"].map(c => [c, MediaSource.isTypeSupported(`video/mp4; codecs="${c}"`)])))
     console.log("  ", JSON.stringify(can)); assert.ok(can["avc1.640028"] && can["mp4a.40.2"])
   })
-  await step("Change Binjy", async () => { await page.goto(at(one) + "/"); await press("#servers"); await heading("Where is your Binjy?"); await page.fill("input", at(two)); await press("form button"); await page.waitForURL(at(two) + "/") })
-  await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setBounds({x: 40, y: 50, width: 900, height: 620}))
+  if (OWN) await step("mpv plays the film behind the page", async () => {
+    await page.goto(at(one) + "/")
+    await page.evaluate(url => {
+      document.documentElement.innerHTML = `<body style="margin:0"><div id="box" style="position:fixed;left:0;top:0;width:25%;height:25%;background:#fff"></div></body>`
+      const w = window as any
+      w.heard = {}; w.events = []
+      w.binjyPlayer.on((h: any) => { if ("data" in h) w.heard[h.name] = h.data; else w.events.push(h.name) })
+      w.binjyPlayer.set("volume", .5); w.binjyPlayer.set("pause", false); w.binjyPlayer.load({url: url + "/film.mkv", start: 2, pick: {audio: 2, sub: 0}})
+    }, at(one))
+    const heard = () => page.evaluate(() => (window as any).heard)
+    await page.waitForFunction(() => (window as any).heard["time-pos"] > 3, null, {timeout: 40000})
+    const h = await heard(); console.log("  ", JSON.stringify(h))
+    assert.equal(h["video-params"].gamma, "pq"); assert.equal(h["audio-codec-name"], "truehd")
+    const film = async (where: string) => {
+      let box: number[] = [], green: number[] = []
+      for (let n = 0; n < 20; n++) { [box, green] = [await seen(.1, .1), await seen(.6, .6)]; if (Math.min(...box) > 230 && green[1] > 60 && green[1] > green[0] * 1.5 && green[1] > green[2] * 1.5) return console.log("  ", where, "page", box, "film", green); await page.waitForTimeout(500) }
+      throw Error(`${where}: the page should be white and the film green, but they are ${box} and ${green}`)
+    }
+    await film("in the window")
+    await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setBounds({x: 30, y: 40, width: 800, height: 600})); await film("after resizing")
+    await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setFullScreen(true)); await film("full screen")
+    await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setFullScreen(false))
+    await page.evaluate(() => (window as any).binjyPlayer.set("time", 15)); await page.waitForFunction(() => (window as any).heard["time-pos"] >= 15)
+    await page.evaluate(() => { const p = (window as any).binjyPlayer; p.set("pause", true); p.load({url: "file:///etc/passwd", start: 0}); p.load({url: location.origin + "/missing", start: 0}) })
+    await page.waitForFunction(() => (window as any).events.at(-1) === "failed")
+    assert.deepEqual(await page.evaluate(() => (window as any).events), ["loaded", "ready", "ready", "failed"])
+  })
+  await step("Change Binjy", async () => { await page.goto(at(one) + "/"); await press("#servers"); await heading("Where is your Binjy?"); assert.equal(await page.evaluate(() => typeof (window as any).binjyPlayer), "undefined"); await page.fill("input", at(two)); await press("form button"); await page.waitForURL(at(two) + "/") })
+  await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setBounds({x: 40, y: 50, width: 900, height: 620}))
   await page.waitForTimeout(500); await app.close()
   await step("remembers the address and the window", async () => {
     assert.equal(JSON.parse(readFileSync(join(data, "binjy.json"), "utf8")).server, at(two))
     await start(data); await page.waitForURL(at(two) + "/")
-    const {width, height} = await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].getNormalBounds())
+    const {width, height} = await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.getNormalBounds())
     assert.ok(Math.abs(width - 900) < 20 && Math.abs(height - 620) < 40, `${width}x${height}`)
   })
   await step("comes back once Binjy does", async () => {

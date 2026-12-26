@@ -1,7 +1,7 @@
 {
   "name": "binjy-desktop",
   "productName": "Binjy",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Binjy for Windows, Mac and Linux",
   "homepage": "https://github.com/Jakethesnkae/binjy-desktop",
   "author": {"name": "Jakethesnkae", "email": "Jakethesnkae@users.noreply.github.com"},
@@ -12,6 +12,7 @@
   "scripts": {
     "build": "tsc",
     "start": "npm run build && electron .",
+    "mpv": "node scripts/get-mpv.ts",
     "test": "npm run build && node test/run.ts",
     "pack": "npm run build && electron-builder --publish never"
   },
@@ -29,7 +30,7 @@
     "files": ["dist", "page", "package.json"],
     "publish": null,
     "electronLanguages": ["en", "en-US"],
-    "win": {"target": ["nsis"]},
+    "win": {"target": ["nsis"], "extraResources": [{"from": "vendor/mpv", "to": "mpv"}]},
     "nsis": {"oneClick": true},
     "mac": {"target": [{"target": "dmg", "arch": ["arm64", "x64"]}], "identity": "-", "category": "public.app-category.entertainment", "darkModeSupport": true},
     "linux": {"target": ["AppImage", "deb"], "category": "AudioVideo", "syncDesktopName": true, "synopsis": "Watch your Plex, Jellyfin, Emby and Silo"}
