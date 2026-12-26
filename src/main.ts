@@ -4,7 +4,7 @@ import {existsSync, readFileSync, writeFileSync} from "node:fs"
 import {join} from "node:path"
 import {pathToFileURL} from "node:url"
 import {addressOf, findBinjy} from "./address.ts"
-import {Mpv, type Settings} from "./mpv.ts"
+import {Mpv} from "./mpv.ts"
 import {rateFor, speedOf} from "./rate.ts"
 
 const USUAL = "https://app.metadb.net"   // what the app opens, until someone changes it to a Binjy of their own
@@ -12,7 +12,7 @@ const ASK = pathToFileURL(join(app.getAppPath(), "page/address.html")).href
 const MAC = process.platform === "darwin"
 
 // ---------- what is remembered
-type Kept = {server?: string, bounds?: Rectangle, full?: boolean} & Partial<Settings>
+type Kept = {server?: string, bounds?: Rectangle, full?: boolean}
 const file = join(app.getPath("userData"), "binjy.json")
 let kept: Kept = {}
 try { kept = JSON.parse(readFileSync(file, "utf8")) ?? {} } catch {}
@@ -21,8 +21,7 @@ const keep = (more: Kept) => { kept = {...kept, ...more}; try { writeFileSync(fi
 // On Windows, mpv plays the video. It draws into the window with the frame (host), and the page lies on top of that in a see-through one (win).
 // Elsewhere there's one window, and the page plays the video itself.
 const PLAYER = process.env.BINJY_MPV ?? join(process.resourcesPath, "mpv/mpv.exe"), LAYERS = (process.platform === "win32" || !!process.env.BINJY_MPV) && existsSync(PLAYER)
-const SHARPENER = ["../shaders", "shaders"].map(at => join(app.getAppPath(), at, "Anime4K_Upscale_CNN_x2_M.glsl")).find(f => existsSync(f)) ?? ""   // next to the packed app, or in this folder
-const settings = (): Settings => ({hdr: kept.hdr !== false, spdif: !!kept.spdif, refresh: kept.refresh !== false, sharp: !!kept.sharp})
+const SHADERS = ["../shaders", "shaders"].map(at => join(app.getAppPath(), at)).find(f => existsSync(join(f, "grain.glsl"))) ?? ""   // next to the packed app, or in this folder
 let win: BrowserWindow | null = null, host: BaseWindow | null = null, mpv: Mpv | null = null
 let server = addressOf(kept.server) ?? USUAL, pace = () => {}
 
@@ -97,7 +96,7 @@ function layers(host: BaseWindow, win: BrowserWindow) {
   const tell = (what: {name: string, data?: unknown}) => { if (!win.isDestroyed()) win.webContents.send("own", what) }
   // In full screen the screen follows the film's speed. One change at a time, and between two episodes it waits for the next.
   let fps = 0, turn: Promise<unknown> = Promise.resolve(), changed: NonNullable<ReturnType<NonNullable<typeof speedOf>>> | null = null, later: NodeJS.Timeout | undefined
-  const full = () => !host.isDestroyed() && host.isFullScreen() && kept.refresh !== false
+  const full = () => !host.isDestroyed() && host.isFullScreen()
   const follow = async () => {
     if (!full() || !fps) { await changed?.set(0); changed = null }
     else { const screen = speedOf?.(id), hz = screen ? rateFor(fps, screen.now, screen.all) : 0; if (hz && await screen!.set(hz)) changed = screen! }
@@ -105,7 +104,7 @@ function layers(host: BaseWindow, win: BrowserWindow) {
   }
   pace = () => { clearTimeout(later); later = setTimeout(() => { turn = turn.then(follow).catch(() => {}) }, full() && !fps ? 5000 : 0) }
   for (const e of ["enter-full-screen", "leave-full-screen"] as const) host.on(e as "resize", () => pace())
-  mpv = new Mpv(PLAYER, id, settings(), what => { tell(what); if (what.name === "container-fps") { fps = Number(what.data) || 0; pace() } }, SHARPENER, join(app.getPath("userData"), "mpv"), app.userAgentFallback, process.env.BINJY_MPV_MORE?.split(" "))
+  mpv = new Mpv(PLAYER, id, what => { tell(what); if (what.name === "container-fps") { fps = Number(what.data) || 0; pace() } }, SHADERS, join(app.getPath("userData"), "mpv"), app.userAgentFallback, process.env.BINJY_MPV_MORE?.split(" "))
   win.webContents.on("did-start-navigation", e => { if (e.isMainFrame && !e.isSameDocument) mpv?.stop() })
   fit()
 }
@@ -113,11 +112,11 @@ function layers(host: BaseWindow, win: BrowserWindow) {
 /** Only Binjy's own page may use the player, and only for what it needs. */
 const trusted = (e: Electron.IpcMainEvent) => !!win && e.sender === win.webContents && e.senderFrame === win.webContents.mainFrame && addressOf(e.senderFrame.url) === server
 const web = (url: unknown) => typeof url === "string" && /^https?:\/\//i.test(url) && URL.canParse(url) ? url : ""
-ipcMain.on("own-settings", e => { e.returnValue = trusted(e) && mpv ? settings() : null })
+ipcMain.on("own-settings", e => { e.returnValue = trusted(e) && mpv ? {} : null })   // older pages of Binjy look for switches in here
 ipcMain.on("own", (e, what: string, o: any) => {
   if (!trusted(e) || !mpv) return
   if (what === "stop") mpv.stop()
-  if (what === "load" && web(o?.url)) mpv.load(web(o.url), Number(o.start) || 0, o.pick ? {audio: Number(o.pick.audio) || 0, sub: Number(o.pick.sub) || 0} : null, web(o.subs))
+  if (what === "load" && web(o?.url)) mpv.load(web(o.url), !!o.animated, Number(o.start) || 0, o.pick ? {audio: Number(o.pick.audio) || 0, sub: Number(o.pick.sub) || 0} : null, web(o.subs))
   if (what === "set") {
     const n = Number(o?.value)
     if (o?.name === "time" && n >= 0) mpv.seek(n)
@@ -125,7 +124,6 @@ ipcMain.on("own", (e, what: string, o: any) => {
     if (o?.name === "speed" && n >= .25 && n <= 4) mpv.set("speed", n)
     if (o?.name === "volume" && n >= 0 && n <= 1) mpv.set("volume", Math.cbrt(n) * 100)   // mpv's scale is made for the ear, the page's isn't
   }
-  if (what === "change" && Object.hasOwn(settings(), o?.name)) { keep({[o.name]: !!o.on}); mpv.change(settings()); pace() }
 })
 
 function menu() {

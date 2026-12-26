@@ -12,7 +12,7 @@ const listen = (binjy: boolean, port = 0) => new Promise<Server>(ok => {
   const s = createServer((q, r) => {
     if (q.url === "/api/auth/options") { r.setHeader("Content-Type", "application/json"); return r.end(binjy ? `{"setup":false}` : "{}") }
     if (q.url === "/missing" || q.url?.endsWith(".mkv") && !/Chrome.*BinjyDesktop/.test(q.headers["user-agent"] ?? "")) { r.statusCode = 403; return r.end() }
-    if (q.url === "/film.mkv" || q.url === "/dolby-vision.mkv" || q.url === "/colors.mkv") {
+    if (q.url === "/film.mkv" || q.url === "/dolby-vision.mkv" || q.url === "/colors.mkv" || q.url === "/grain.mkv") {
       const film = readFileSync("test" + q.url), [, from] = q.headers.range?.match(/bytes=(\d+)-/) ?? []
       r.writeHead(from ? 206 : 200, {"Content-Type": "video/x-matroska", "Accept-Ranges": "bytes", "Content-Length": film.length - Number(from ?? 0), ...(from && {"Content-Range": `bytes ${from}-${film.length - 1}/${film.length}`})})
       return r.end(film.subarray(Number(from ?? 0)))
@@ -63,6 +63,15 @@ if (speedOf) await step("sets the screen's speed and puts it back", async () => 
   for (const hz of was.all) { assert.ok(await was.set(hz), `set ${hz}`); assert.equal(speedOf!("0")!.now, hz) }
   assert.ok(await was.set(0)); assert.equal(speedOf!("0")!.now, was.now)
 })
+
+/** How uneven a small patch of the screen is. */
+const rough = (x: number, y: number) => app.evaluate(async ({desktopCapturer, screen, BaseWindow}, [x, y]) => {
+  const {size, scaleFactor: k} = screen.getPrimaryDisplay(), b = BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.getContentBounds()
+  const [{thumbnail: t}] = await desktopCapturer.getSources({types: ["screen"], thumbnailSize: {width: size.width * k, height: size.height * k}})
+  const {width} = t.getSize(), p = t.toBitmap(), left = Math.round((b.x + b.width * x) * k), top = Math.round((b.y + b.height * y) * k), v: number[] = []
+  for (let j = 0; j < 40; j++) for (let i = 0; i < 40; i++) v.push(p[((top + j) * width + left + i) * 4 + 1])
+  const mean = v.reduce((a, b) => a + b) / v.length; return Math.sqrt(v.reduce((a, b) => a + (b - mean) ** 2, 0) / v.length)
+}, [x, y])
 
 const data = mkdtempSync(join(tmpdir(), "binjy-")), one = await listen(true), two = await listen(true), other = await listen(false)
 try {
@@ -124,22 +133,29 @@ try {
     const why = await page.evaluate(() => (window as any).why); console.log("  ", why); assert.match(why, /403/, why + "\n" + readFileSync(LOG, "utf8").split("\n").filter(l => /missing|HTTP|403|Failed/i.test(l)).slice(-12).join("\n")); assert.doesNotMatch(why, /\/\/|127\.0/)
   })
   // Without its Dolby part, this film would be brown. The filter only works on a film smaller than the screen, so it's tried in full screen.
-  if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("shows Dolby Vision in its own colors, also with sharper upscaling", async () => {
+  if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("shows Dolby Vision in its own colors, also with sharper lines", async () => {
     const green = async (how: string) => {
       let c: number[] = []; const since = Date.now()
       for (let n = 0; n < 80; n++) { c = await seen(.6, .6); if (c[1] > 90 && c[1] > c[0] * 2 && c[1] > c[2] * 2) return console.log("  ", how, c, Date.now() - since, "ms"); await page.waitForTimeout(100) }
       throw Error(`${how}: the film should be green, but it is ${c}`)
     }
-    const load = (film = "dolby-vision") => page.evaluate(film => { const p = (window as any).binjyPlayer; p.set("pause", false); p.load({url: `${location.origin}/${film}.mkv`, start: 0}) }, film)
+    const load = (animated = false) => page.evaluate(animated => { const p = (window as any).binjyPlayer; p.set("pause", false); p.load({url: `${location.origin}/dolby-vision.mkv`, animated, start: 0}) }, animated)
     await load(); await green("as it is")
-    await page.evaluate(() => (window as any).binjyPlayer.change("sharp", true))
     await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setFullScreen(true)); await page.evaluate(() => (window as any).binjyPlayer.stop())
     for (let n = 0; n < 100 && Math.max(...await seen(.6, .6)) > 20; n++) await page.waitForTimeout(100)
-    await load(); await green("sharper")   // within 8 s, from black
+    await load(true); await green("sharper")   // within 8 s, from black
     await page.waitForFunction(() => "screen-hz" in (window as any).heard)
     await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setFullScreen(false))
     const log = readFileSync(LOG, "utf8"); assert.match(log, /Anime4K/, "the filter isn't there"); assert.doesNotMatch(log, /Failed (creating pass|compiling)|error: /, log.match(/.*(Failed (creating pass|compiling)|error: ).*/)?.[0])
-    await page.evaluate(() => (window as any).binjyPlayer.change("sharp", false))
+  })
+  // Gray with heavy film grain, made by test/grain.py. Without the filter its grain measures about 9.
+  if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("takes out most of heavy grain by itself", async () => {
+    await page.evaluate(() => (window as any).binjyPlayer.stop())
+    for (let n = 0; n < 100 && Math.max(...await seen(.6, .6)) > 20; n++) await page.waitForTimeout(100)
+    const since = Date.now(); let grain = 99
+    await page.evaluate(() => { const p = (window as any).binjyPlayer; p.set("pause", false); p.load({url: location.origin + "/grain.mkv", start: 0}) })
+    for (let n = 0; n < 40 && !(grain > .3 && grain < 6.5); n++) { await page.waitForTimeout(200); grain = await rough(.6, .6) }
+    console.log("  ", grain, Date.now() - since, "ms"); assert.ok(grain > .3 && grain < 6.5, `grain ${grain}`)
   })
   // A dark face, a red robe and two grays, made in HDR by test/colors.py: a normal screen should show each as bright as it was made, with white at 100.
   if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("shows HDR in its true colors on a normal screen", async () => {
