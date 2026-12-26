@@ -14,7 +14,7 @@ const listen = (binjy: boolean, port = 0) => new Promise<Server>(ok => {
   const s = createServer((q, r) => {
     if (q.url === "/api/auth/options") { r.setHeader("Content-Type", "application/json"); return r.end(binjy ? `{"setup":false}` : "{}") }
     if (q.url === "/missing" || q.url?.endsWith(".mkv") && !/Chrome.*BinjyDesktop/.test(q.headers["user-agent"] ?? "")) { r.statusCode = 403; return r.end() }
-    if (q.url === "/film.mkv" || q.url === "/dolby-vision.mkv" || q.url === "/colors.mkv" || q.url === "/grain.mkv") {
+    if (/^\/(film|dolby-vision|dolby-vision-8|colors|grain|sdr)\.mkv$/.test(q.url ?? "")) {
       const film = readFileSync("test" + q.url), [, from] = q.headers.range?.match(/bytes=(\d+)-/) ?? []
       r.writeHead(from ? 206 : 200, {"Content-Type": "video/x-matroska", "Accept-Ranges": "bytes", "Content-Length": film.length - Number(from ?? 0), ...(from && {"Content-Range": `bytes ${from}-${film.length - 1}/${film.length}`})})
       return r.end(film.subarray(Number(from ?? 0)))
@@ -173,14 +173,31 @@ try {
     for (let n = 0; n < 40 && !(grain > .3 && grain < 8); n++) { await page.waitForTimeout(200); grain = await rough(.6, .6) }
     console.log("  ", grain, Date.now() - since, "ms"); assert.ok(grain > .3 && grain < 8, `grain ${grain}, seen ${await seen(.6, .6)}\n` + readFileSync(LOG, "utf8").split("\n").filter(l => /Set property|\]\[[we]\]|VO:|Failed/i.test(l)).slice(-25).map(l => l.slice(0, 170)).join("\n"))
   })
+  // The middles of eight color patches, shown by themselves.
+  const patches = async (film: string) => {
+    await page.evaluate(film => { document.body.style.display = "none"; const p = (window as any).binjyPlayer; p.stop(); p.change("shader", "none"); p.set("pause", false); p.load({url: location.origin + film, start: 0}) }, film); await page.waitForTimeout(4000)
+    const {width, height} = await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.getContentBounds()), w = Math.min(width, height * 16 / 9) / width, all: number[][] = []
+    for (let n = 0; n < 8; n++) all.push(await seen(.5 + ((126 + n * 147) / 1280 - .5) * w, .5))
+    const kind = await page.evaluate(() => (window as any).heard["video-params"]); console.log("  ", film, kind.colormatrix, kind.gamma, JSON.stringify(all))
+    return {all, kind}
+  }
   // A dark face, a red robe and gray, made in HDR by test/colors.py. mpv chooses how bright, so this only checks that the colors stay what they are.
+  // Dolby Vision profile 8 is the same film with a Dolby part that asks for the same colors, so it has to look the same.
+  let hdr: number[][] = []
   if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("shows HDR in believable colors on a normal screen", async () => {
-    await page.evaluate(() => { document.body.style.display = "none"; const p = (window as any).binjyPlayer; p.load({url: location.origin + "/colors.mkv", start: 0}) }); await page.waitForTimeout(4000)
-    const {width, height} = await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.getContentBounds()), w = Math.min(width, height * 16 / 9) / width
-    const [face, robe, gray] = [await seen(.5 + (273 / 1280 - .5) * w, .5), await seen(.5 + (420 / 1280 - .5) * w, .5), await seen(.5 + (567 / 1280 - .5) * w, .5)]
-    console.log("  ", face, robe, gray)
+    const {all, kind} = await patches("/colors.mkv"), [, face, robe, gray] = hdr = all
+    assert.equal(kind.gamma, "pq")
     assert.ok(Math.max(...gray) - Math.min(...gray) <= 4 && gray[0] > 50 && gray[0] < 180, `gray ${gray}`)
     assert.ok(face[0] > face[1] * 1.3 && face[1] > face[2] * 1.2 && robe[0] > robe[1] * 1.8, `face ${face}, robe ${robe}`)
+  })
+  if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("shows Dolby Vision profile 8 like the HDR it's made on", async () => {
+    const {all, kind} = await patches("/dolby-vision-8.mkv"), off = Math.max(...all.flat().map((v, n) => Math.abs(v - hdr.flat()[n])))
+    assert.equal(kind.colormatrix, "dolbyvision"); assert.ok(off <= 8, `up to ${off} different`)
+  })
+  // The numbers are the ones in test/sdr.py: nothing may be done to a plain film's colors.
+  if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("shows a plain SDR film exactly as it is", async () => {
+    const {all, kind} = await patches("/sdr.mkv"), want = [[230, 200, 180], [200, 140, 110], [150, 30, 25], [128, 128, 128], [40, 40, 40], [30, 160, 60], [30, 60, 180], [235, 235, 235]], off = Math.max(...all.flat().map((v, n) => Math.abs(v - want.flat()[n])))
+    assert.equal(kind.gamma, "bt.1886"); assert.ok(off <= 4, `up to ${off} different`)
   })
   if (OWN) await step("mpv takes every setting", async () => {
     await page.evaluate(() => { const p = (window as any).binjyPlayer; for (const s of p.settings.list) p.change(s.name, s.choices ? s.choices.at(-1)[0] : typeof s.value === "boolean" ? !s.value : typeof s.value === "number" ? s.range[1] : "#102030"); p.change("shader", "none") })
