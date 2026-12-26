@@ -11,6 +11,7 @@ import {rateFor, speedOf} from "../src/rate.ts"
 const listen = (binjy: boolean, port = 0) => new Promise<Server>(ok => {
   const s = createServer((q, r) => {
     if (q.url === "/api/auth/options") { r.setHeader("Content-Type", "application/json"); return r.end(binjy ? `{"setup":false}` : "{}") }
+    if (q.url === "/missing" || q.url?.endsWith(".mkv") && !/Chrome.*BinjyDesktop/.test(q.headers["user-agent"] ?? "")) { r.statusCode = 403; return r.end() }
     if (q.url === "/film.mkv" || q.url === "/dolby-vision.mkv") {
       const film = readFileSync("test" + q.url), [, from] = q.headers.range?.match(/bytes=(\d+)-/) ?? []
       r.writeHead(from ? 206 : 200, {"Content-Type": "video/x-matroska", "Accept-Ranges": "bytes", "Content-Length": film.length - Number(from ?? 0), ...(from && {"Content-Range": `bytes ${from}-${film.length - 1}/${film.length}`})})
@@ -100,7 +101,7 @@ try {
       document.documentElement.innerHTML = `<body style="margin:0"><div id="box" style="position:fixed;left:0;top:0;width:25%;height:25%;background:#fff"></div></body>`
       const w = window as any
       w.heard = {}; w.events = []
-      w.binjyPlayer.on((h: any) => { if ("data" in h) w.heard[h.name] = h.data; else w.events.push(h.name) })
+      w.binjyPlayer.on((h: any) => { if (h.name === "failed") w.why = h.data; if ("data" in h && h.name !== "failed") w.heard[h.name] = h.data; else w.events.push(h.name) })
       w.binjyPlayer.set("volume", .5); w.binjyPlayer.set("pause", false); w.binjyPlayer.load({url: url + "/film.mkv", start: 2, pick: {audio: 2, sub: 0}})
     }, at(one))
     const heard = () => page.evaluate(() => (window as any).heard)
@@ -120,6 +121,7 @@ try {
     await page.evaluate(() => { const p = (window as any).binjyPlayer; p.set("pause", true); p.load({url: "file:///etc/passwd", start: 0}); p.load({url: location.origin + "/missing", start: 0}) })
     await page.waitForFunction(() => (window as any).events.at(-1) === "failed")
     assert.deepEqual(await page.evaluate(() => (window as any).events), ["loaded", "ready", "ready", "failed"])
+    const why = await page.evaluate(() => (window as any).why); console.log("  ", why); assert.match(why, /403/); assert.doesNotMatch(why, /\/\/|127\.0/)
   })
   // Without its Dolby part, this film would be brown. The filter only works on a film smaller than the screen, so it's tried in full screen.
   if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("shows Dolby Vision in its own colors, also with sharper upscaling", async () => {

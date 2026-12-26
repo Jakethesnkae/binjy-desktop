@@ -19,8 +19,8 @@ const lift = process.platform !== "win32" ? () => {} : await import("koffi").the
 })
 
 export class Mpv {
-  private run: ChildProcess | null = null; private line: Socket | null = null; private waiting: string[] = []; private kept = new Map<string, unknown>(); private subs = ""; private toldAt = 0; private playing = false
-  constructor(private program: string, private window: string, private settings: Settings, private tell: Told, private sharpener: string, private cache: string, private more: string[] = []) {}
+  private run: ChildProcess | null = null; private line: Socket | null = null; private waiting: string[] = []; private kept = new Map<string, unknown>(); private subs = ""; private toldAt = 0; private playing = false; private why = ""
+  constructor(private program: string, private window: string, private settings: Settings, private tell: Told, private sharpener: string, private cache: string, private agent: string, private more: string[] = []) {}
 
   private start() {
     if (this.run) return
@@ -28,13 +28,15 @@ export class Mpv {
     // Nothing from the person's own mpv, no scripts, no keys or pictures of its own, and playlists can't lead to files on this computer.
     const run = this.run = spawn(this.program, ["--no-config", "--load-scripts=no", "--ytdl=no", "--osc=no", "--osd-level=0", "--input-default-bindings=no", "--input-vo-keyboard=no", "--input-cursor=no", "--cursor-autohide=no", "--no-terminal",
       "--load-unsafe-playlists=no", "--audio-display=no", "--idle=yes", "--force-window=yes", "--keep-open=yes", "--vo=gpu-next", "--hwdec=auto-safe", "--cache=yes", "--demuxer-max-bytes=400MiB", "--demuxer-max-back-bytes=150MiB", "--network-timeout=20",
+      // Every tone up to a normal screen's white stays as bright as it was made, also when the file claims far brighter ones. mpv's own choice makes faces in dark films gray.
+      "--tone-mapping=mobius", "--dscale=catmull_rom", `--user-agent=${this.agent}`,   // some servers turn away what isn't a browser
       "--audio-client-name=Binjy", `--gpu-shader-cache-dir=${this.cache}`, `--target-colorspace-hint=${hint(this.settings)}`, `--audio-spdif=${spdif(this.settings)}`, `--wid=${this.window}`, `--input-ipc-server=${pipe}`, ...this.more], {stdio: "ignore", windowsHide: true})
     const gone = () => { if (this.run !== run) return; this.run = null; this.line?.destroy(); this.line = null; this.waiting = []; if (this.playing) { this.playing = false; this.tell({name: "gone"}) } }
     run.on("error", gone); run.on("exit", gone)
     this.reach(pipe, run, 0)
     WATCHED.forEach((name, n) => this.send("observe_property", n + 1, name))
     for (const [name, value] of this.kept) this.send("set_property", name, value)
-    this.sharpen()
+    this.sharpen(); this.send("request_log_messages", "warn")
   }
   private reach(pipe: string, run: ChildProcess, tries: number) {
     if (this.run !== run) return
@@ -46,11 +48,13 @@ export class Mpv {
   }
   private send(...command: unknown[]) { const text = JSON.stringify({command}) + "\n"; this.line ? this.line.write(text) : this.waiting.push(text) }
 
-  private heard(m: {event?: string, name?: string, data?: unknown, reason?: string}) {
+  private heard(m: {event?: string, name?: string, data?: unknown, reason?: string, prefix?: string, text?: string}) {
+    // What went wrong, for the page to show. Never an address, because the sign-in is in there.
+    if (m.event === "log-message" && /^(ffmpeg|stream|lavf|cplayer|tls)/.test(m.prefix ?? "") && m.text && (!this.why || /HTTP error|certificate|timed out|refused|resolve/i.test(m.text))) this.why = m.text.replace(/\S+:\/\/\S+|https?: /g, "").replace(/\s+/g, " ").trim().slice(0, 160)
     if (m.event === "file-loaded" || m.event === "video-reconfig") this.lift()
     if (m.event === "file-loaded") { if (this.subs) this.send("sub-add", this.subs, "select"); this.tell({name: "loaded"}) }
     else if (m.event === "playback-restart") { this.toldAt = 0; this.tell({name: "ready"}) }
-    else if (m.event === "end-file" && m.reason === "error") { this.playing = false; this.tell({name: "failed"}) }
+    else if (m.event === "end-file" && m.reason === "error") { this.playing = false; this.tell({name: "failed", data: this.why}) }
     else if (m.event === "property-change" && m.name) {
       if (m.name === "time-pos") { if (Date.now() - this.toldAt < 200) return; this.toldAt = Date.now() }
       this.tell({name: m.name, data: m.data ?? null})
@@ -58,7 +62,7 @@ export class Mpv {
   }
 
   load(url: string, start: number, pick: {audio: number, sub: number} | null, subs: string) {
-    this.start(); this.subs = subs; this.playing = true
+    this.start(); this.subs = subs; this.playing = true; this.why = ""
     // A converted film comes in pieces, whose addresses don't repeat the sign-in.
     const at = new URL(url), pass = at.pathname.endsWith(".m3u8") ? [...at.searchParams].find(([k]) => /^(X-Plex-Token|ApiKey|api_key)$/.test(k)) : null
     this.send("set_property", "http-header-fields", pass ? [`${pass[0] === "X-Plex-Token" ? pass[0] : "X-Emby-Token"}: ${pass[1]}`] : [])
