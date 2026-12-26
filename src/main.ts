@@ -7,13 +7,14 @@ import {addressOf, findBinjy} from "./address.ts"
 import {Mpv} from "./mpv.ts"
 import {hdrOf, type Hdr} from "./hdr.ts"
 import {rateFor, speedOf} from "./rate.ts"
+import {fits, SETTINGS, valuesOf, type Values} from "./settings.ts"
 
 const USUAL = "https://app.metadb.net"   // what the app opens, until someone changes it to a Binjy of their own
 const ASK = pathToFileURL(join(app.getAppPath(), "page/address.html")).href
 const MAC = process.platform === "darwin"
 
 // ---------- what is remembered
-type Kept = {server?: string, bounds?: Rectangle, full?: boolean, hdr?: "ours"}
+type Kept = {server?: string, bounds?: Rectangle, full?: boolean, hdr?: "ours", player?: Values}
 const file = join(app.getPath("userData"), "binjy.json")
 let kept: Kept = {}
 try { kept = JSON.parse(readFileSync(file, "utf8")) ?? {} } catch {}
@@ -111,15 +112,17 @@ function layers(host: BaseWindow, win: BrowserWindow) {
   host.on("close", () => { if (lit) { lit.setNow(false); lit = null; keep({hdr: undefined}) } })
   const follow = async () => {
     const film = full() && fps > 0
-    if (film) await light(bright)
-    if (!full() || !fps) { await changed?.set(0); changed = null }
+    const v = valuesOf(kept.player), before = !!changed || !!lit
+    if (film) await light(bright && !!v.dynamic)
+    if (!film || !v.refresh) { await changed?.set(0); changed = null }
     else { const screen = speedOf?.(id), hz = screen ? rateFor(fps, screen.now, screen.all) : 0; if (hz && await screen!.set(hz)) changed = screen! }
     if (!film) await light(false)
+    if (film && !before && (changed || lit) && v.delay) mpv?.hold(Number(v.delay))
     if (!host.isDestroyed()) tell({name: "screen-hz", data: speedOf?.(id)?.now ?? null})
   }
   pace = () => { clearTimeout(later); later = setTimeout(() => { turn = turn.then(follow).catch(() => {}) }, full() && !fps ? 5000 : 0) }
   for (const e of ["enter-full-screen", "leave-full-screen"] as const) host.on(e as "resize", () => pace())
-  mpv = new Mpv(PLAYER, id, what => { tell(what); if (what.name === "container-fps") { fps = Number(what.data) || 0; pace() } if (what.name === "video-params" && what.data) { bright = /pq|hlg/.test((what.data as {gamma?: string}).gamma ?? ""); pace() } }, SHADERS, join(app.getPath("userData"), "mpv"), app.userAgentFallback, process.env.BINJY_MPV_MORE?.split(" "))
+  mpv = new Mpv(PLAYER, id, what => { tell(what); if (what.name === "container-fps") { fps = Number(what.data) || 0; pace() } if (what.name === "video-params" && what.data) { bright = /pq|hlg/.test((what.data as {gamma?: string}).gamma ?? ""); pace() } }, valuesOf(kept.player), SHADERS, join(app.getPath("userData"), "mpv"), app.userAgentFallback, process.env.BINJY_MPV_MORE?.split(" "))
   win.webContents.on("did-start-navigation", e => { if (e.isMainFrame && !e.isSameDocument) mpv?.stop() })
   fit()
 }
@@ -127,17 +130,21 @@ function layers(host: BaseWindow, win: BrowserWindow) {
 /** Only Binjy's own page may use the player, and only for what it needs. */
 const trusted = (e: Electron.IpcMainEvent) => !!win && e.sender === win.webContents && e.senderFrame === win.webContents.mainFrame && addressOf(e.senderFrame.url) === server
 const web = (url: unknown) => typeof url === "string" && /^https?:\/\//i.test(url) && URL.canParse(url) ? url : ""
-ipcMain.on("own-settings", e => { e.returnValue = trusted(e) && mpv ? {} : null })   // older pages of Binjy look for switches in here
+ipcMain.on("own-settings", e => { const v = valuesOf(kept.player); e.returnValue = trusted(e) && mpv ? {list: SETTINGS.map(s => ({...s, value: v[s.name]}))} : null })
 ipcMain.on("own", (e, what: string, o: any) => {
   if (!trusted(e) || !mpv) return
   if (what === "stop") mpv.stop()
-  if (what === "load" && web(o?.url)) mpv.load(web(o.url), !!o.animated, Number(o.start) || 0, o.pick ? {audio: Number(o.pick.audio) || 0, sub: Number(o.pick.sub) || 0} : null, web(o.subs))
+  if (what === "load" && web(o?.url)) mpv.load(web(o.url), Number(o.start) || 0, o.pick ? {audio: Number(o.pick.audio) || 0, sub: Number(o.pick.sub) || 0} : null, web(o.subs))
+  if (what === "change") {
+    const s = SETTINGS.find(s => s.name === o?.name)
+    if (s && fits(s, o.value)) { keep({player: {...kept.player, [s.name]: o.value}}); mpv.change(valuesOf(kept.player)); pace() }
+  }
   if (what === "set") {
     const n = Number(o?.value)
     if (o?.name === "time" && n >= 0) mpv.seek(n)
     if (o?.name === "pause" || o?.name === "mute") mpv.set(o.name, !!o.value)
     if (o?.name === "speed" && n >= .25 && n <= 4) mpv.set("speed", n)
-    if (o?.name === "volume" && n >= 0 && n <= 1) mpv.set("volume", Math.cbrt(n) * 100)   // mpv's scale is made for the ear, the page's isn't
+    if (o?.name === "volume" && n >= 0 && n <= 1) mpv.set("volume", Math.cbrt(n) * Number(valuesOf(kept.player).loudest))   // mpv's scale is made for the ear, the page's isn't
   }
 })
 

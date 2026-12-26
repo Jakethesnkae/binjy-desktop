@@ -21,9 +21,8 @@ The warnings appear because the app isn't signed with a paid certificate from Mi
 - **Another Binjy:** *Settings, Change Binjy*, or *View, Change address* in the menu. On Windows and Linux, Alt shows the menu.
 - **Windows plays films with [mpv](https://mpv.io)**, like Plex's and Plezy's own apps: 4K HEVC as it is, HDR when Windows has HDR switched on, and all soundtracks and
   subtitles of the file. Dolby Vision films show in their right colors, sent as HDR10 because Windows gives players like this no way to send Dolby Vision itself.
-  The app decides the rest by itself: HDR or fitted to a normal screen, by what Windows says about the screen, and in full screen it switches Windows' HDR on for an HDR film and off again after; in full screen, the screen's speed follows the film; very grainy
-  HDR films lose most of their grain; animation gets sharper lines; and with speakers for more than two channels, Dolby, Atmos and DTS go to the receiver as they are. If the
-  computer is too slow for a filter, it goes off. On Mac and Linux the
+  *Settings, Video playback* has the same choices as Plezy, starting from the same values: HDR, matching the screen's refresh rate and dynamic range, sharper pictures (NVScaler,
+  ArtCNN, Anime4K), passthrough of Dolby, Atmos and DTS, channels, loudness and subtitles. *Less film grain* is Binjy's own. On Mac and Linux the
   built-in browser engine plays them, as on the website.
 - **Google sign-in** doesn't work inside apps. To get a password for such an account, use *Forgot your password?*.
 - **Updates:** Binjy's pages are always the newest. The app itself doesn't update by itself yet, so download it again for a new version.
@@ -46,7 +45,8 @@ npm run pack   # makes the installer for this computer, in release/
 - `src/hdr.ts`: Windows' own HDR switch
 - `src/rate.ts`: the screen's speed in full screen
 - `shaders/grain.glsl`: takes out heavy grain. `test/colors.py` and `test/dolby-vision.py` make the test films
-- `shaders/`, the rest: sharper lines, from [Anime4K](https://github.com/bloc97/Anime4K), unchanged, MIT license. ArtCNN took 28 seconds to its first picture on Windows, this one 1
+- `shaders/`, the rest: [NVScaler](https://gist.github.com/agyild/7e8951915b2bf24526a9343d951db214), [ArtCNN](https://github.com/Artoriuz/ArtCNN) and [Anime4K](https://github.com/bloc97/Anime4K), unchanged, MIT licenses
+- `src/settings.ts`: what can be set, and what that is for mpv
 - `src/address.ts`: which addresses are accepted, and whether Binjy answers there. The same file as in the Android app
 - `page/`: the screen that asks for an address
 

@@ -8,6 +8,7 @@ import {join, resolve} from "node:path"
 import {_electron, type ElectronApplication, type Page} from "playwright"
 import {hdrOf} from "../src/hdr.ts"
 import {rateFor, speedOf} from "../src/rate.ts"
+import {mpvOf, SETTINGS, shadersOf, valuesOf} from "../src/settings.ts"
 
 const listen = (binjy: boolean, port = 0) => new Promise<Server>(ok => {
   const s = createServer((q, r) => {
@@ -53,6 +54,14 @@ const seen = (x: number, y: number) => app.evaluate(async ({desktopCapturer, scr
   return [p[at + 2], p[at + 1], p[at]]
 }, [x, y])
 
+await step("keeps only settings that exist", async () => {
+  const start = valuesOf(undefined)
+  assert.deepEqual(valuesOf({hdr: "yes", shader: "../../x", size: 1e9, color: "red;", place: 1.5, unknown: true}), start)
+  assert.deepEqual(valuesOf({hdr: false, shader: "grain", size: 50, color: "#FFcc00"}), {...start, hdr: false, shader: "grain", size: 50, color: "#FFcc00"})
+  assert.equal(mpvOf({...start, passthrough: true})["audio-spdif"], "ac3,eac3,dts-hd,truehd"); assert.equal(mpvOf({...start, passthrough: true, channels: "stereo"})["audio-spdif"], "")
+  assert.equal(mpvOf({...start, back: 100, backColor: "#102030"})["sub-back-color"], "#ff102030")
+  for (const [id] of SETTINGS.find(s => s.name === "shader")!.choices!) for (const f of shadersOf(id)) assert.ok(existsSync(`shaders/${f}.glsl`), f)
+})
 await step("picks the screen's speed for a film", async () => {
   const usual = [24, 23, 30, 29, 50, 59, 60, 100, 119, 120]
   for (const [fps, now, all, want] of [[23.976, 60, usual, 23], [24, 60, usual, 24], [25, 60, usual, 50], [25, 60, [24, 25, 60], 25], [29.97, 60, usual, 0], [23.976, 120, usual, 0], [23.976, 144, [60, 144], 0], [23.976, 60, [60], 0], [25, 60, [60, 100], 100], [59.94, 24, usual, 59], [0, 60, usual, 0], [1000, 60, usual, 0]] as const)
@@ -139,29 +148,30 @@ try {
     const why = await page.evaluate(() => (window as any).why); console.log("  ", why); assert.match(why, /403/, why + "\n" + readFileSync(LOG, "utf8").split("\n").filter(l => /missing|HTTP|403|Failed/i.test(l)).slice(-12).join("\n")); assert.doesNotMatch(why, /\/\/|127\.0/)
   })
   // Without its Dolby part, this film would be brown. The filter only works on a film smaller than the screen, so it's tried in full screen.
-  if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("shows Dolby Vision in its own colors, also with sharper lines", async () => {
+  if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("shows Dolby Vision in its own colors, also with a sharper picture", async () => {
     const green = async (how: string) => {
       let c: number[] = []; const since = Date.now()
       for (let n = 0; n < 80; n++) { c = await seen(.6, .6); if (c[1] > 90 && c[1] > c[0] * 2 && c[1] > c[2] * 2) return console.log("  ", how, c, Date.now() - since, "ms"); await page.waitForTimeout(100) }
       throw Error(`${how}: the film should be green, but it is ${c}`)
     }
-    const load = (animated = false) => page.evaluate(animated => { const p = (window as any).binjyPlayer; p.set("pause", false); p.load({url: `${location.origin}/dolby-vision.mkv`, animated, start: 0}) }, animated)
+    const load = () => page.evaluate(() => { const p = (window as any).binjyPlayer; p.set("pause", false); p.load({url: location.origin + "/dolby-vision.mkv", start: 0}) })
+    const change = (name: string, value: unknown) => page.evaluate(([n, v]) => (window as any).binjyPlayer.change(n, v), [name, value] as const)
     await load(); await green("as it is")
     await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setFullScreen(true)); await page.evaluate(() => (window as any).binjyPlayer.stop())
     for (let n = 0; n < 100 && Math.max(...await seen(.6, .6)) > 20; n++) await page.waitForTimeout(100)
-    await load(true); await green("sharper")   // within 8 s, from black
+    await change("shader", "anime4k_Fast_B"); await load(); await green("sharper")   // within 8 s, from black
     await page.waitForFunction(() => "screen-hz" in (window as any).heard)
     await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setFullScreen(false))
     const log = readFileSync(LOG, "utf8"); assert.match(log, /Anime4K/, "the filter isn't there"); assert.doesNotMatch(log, /Failed (creating pass|compiling)|error: /, log.match(/.*(Failed (creating pass|compiling)|error: ).*/)?.[0])
   })
   // Gray with heavy film grain, made by test/grain.py. Without the filter its grain measures 10 or more.
-  if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("takes out most of heavy grain by itself", async () => {
-    await page.evaluate(() => (window as any).binjyPlayer.stop())
+  if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("takes out most of heavy grain when asked", async () => {
+    await page.evaluate(() => { const p = (window as any).binjyPlayer; p.stop(); p.change("shader", "grain") })
     for (let n = 0; n < 100 && Math.max(...await seen(.6, .6)) > 20; n++) await page.waitForTimeout(100)
     const since = Date.now(); let grain = 99
     await page.evaluate(() => { const p = (window as any).binjyPlayer; p.set("pause", false); p.load({url: location.origin + "/grain.mkv", start: 0}) })
     for (let n = 0; n < 40 && !(grain > .3 && grain < 8); n++) { await page.waitForTimeout(200); grain = await rough(.6, .6) }
-    console.log("  ", grain, Date.now() - since, "ms"); assert.ok(grain > .3 && grain < 8, `grain ${grain}`)
+    console.log("  ", grain, Date.now() - since, "ms"); assert.ok(grain > .3 && grain < 8, `grain ${grain}, seen ${await seen(.6, .6)}\n` + readFileSync(LOG, "utf8").split("\n").filter(l => /Set property|\]\[[we]\]|VO:|Failed/i.test(l)).slice(-25).map(l => l.slice(0, 170)).join("\n"))
   })
   // A dark face, a red robe and gray, made in HDR by test/colors.py. mpv chooses how bright, so this only checks that the colors stay what they are.
   if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("shows HDR in believable colors on a normal screen", async () => {
@@ -171,6 +181,12 @@ try {
     console.log("  ", face, robe, gray)
     assert.ok(Math.max(...gray) - Math.min(...gray) <= 4 && gray[0] > 50 && gray[0] < 180, `gray ${gray}`)
     assert.ok(face[0] > face[1] * 1.3 && face[1] > face[2] * 1.2 && robe[0] > robe[1] * 1.8, `face ${face}, robe ${robe}`)
+  })
+  if (OWN) await step("mpv takes every setting", async () => {
+    await page.evaluate(() => { const p = (window as any).binjyPlayer; for (const s of p.settings.list) p.change(s.name, s.choices ? s.choices.at(-1)[0] : typeof s.value === "boolean" ? !s.value : typeof s.value === "number" ? s.range[1] : "#102030"); p.change("shader", "none") })
+    await page.waitForTimeout(1500)
+    const bad = readFileSync(LOG, "utf8").split("\n").filter(l => /property.*(not found|unavailable|error)|parsing option|Invalid value|out of range/i.test(l)); assert.deepEqual(bad, [])
+    await page.evaluate(() => { const p = (window as any).binjyPlayer; for (const s of p.settings.list) p.change(s.name, s.value) })
   })
   await step("Change Binjy", async () => { await page.goto(at(one) + "/"); await press("#servers"); await heading("Where is your Binjy?"); assert.equal(await page.evaluate(() => typeof (window as any).binjyPlayer), "undefined"); await page.fill("input", at(two)); await press("form button"); await page.waitForURL(at(two) + "/") })
   await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setBounds({x: 40, y: 50, width: 900, height: 620}))
