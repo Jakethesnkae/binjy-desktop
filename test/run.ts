@@ -175,7 +175,11 @@ try {
   })
   // The middles of eight color patches, shown by themselves.
   const patches = async (film: string) => {
-    await page.evaluate(film => { document.body.style.display = "none"; const p = (window as any).binjyPlayer; p.stop(); p.change("shader", "none"); p.set("pause", false); p.load({url: location.origin + film, start: 0}) }, film); await page.waitForTimeout(4000)
+    const lit = async (want: boolean) => { for (let n = 0; n < 100; n++) { if (Math.max(...await seen(.445, .5)) > 40 === want) return; await page.waitForTimeout(200) } throw Error(want ? `${film} never showed` : "the film before stays on the screen") }
+    const since = Date.now()
+    await page.evaluate(() => { document.body.style.display = "none"; const p = (window as any).binjyPlayer; p.stop(); p.change("shader", "none") }); await lit(false)
+    await page.evaluate(film => { const p = (window as any).binjyPlayer; p.set("pause", false); p.load({url: location.origin + film, start: 0}) }, film); await lit(true)
+    console.log("  ", film, "after", Date.now() - since, "ms"); await page.waitForTimeout(1000)
     const {width, height} = await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.getContentBounds()), w = Math.min(width, height * 16 / 9) / width, all: number[][] = []
     for (let n = 0; n < 8; n++) all.push(await seen(.5 + ((126 + n * 147) / 1280 - .5) * w, .5))
     const kind = await page.evaluate(() => (window as any).heard["video-params"]); console.log("  ", film, kind.colormatrix, kind.gamma, JSON.stringify(all))
