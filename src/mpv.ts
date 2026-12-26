@@ -29,7 +29,7 @@ export class Mpv {
     const run = this.run = spawn(this.program, ["--no-config", "--load-scripts=no", "--ytdl=no", "--osc=no", "--osd-level=0", "--input-default-bindings=no", "--input-vo-keyboard=no", "--input-cursor=no", "--cursor-autohide=no", "--no-terminal",
       "--load-unsafe-playlists=no", "--audio-display=no", "--idle=yes", "--force-window=yes", "--keep-open=yes", "--vo=gpu-next", "--cache=yes", "--demuxer-max-bytes=400MiB", "--demuxer-max-back-bytes=150MiB", "--network-timeout=20",
       // As Plezy has it: HDR the way mpv does it, black is really black, and subtitles as their file has them.
-      "--tone-mapping=bt.2390", "--scale=spline36", "--cscale=spline36", "--dscale=mitchell", "--dither=fruit", "--target-contrast=inf", "--sub-ass-override=no", "--audio-fallback-to-null=yes",
+      "--tone-mapping=bt.2390", "--scale=spline36", "--cscale=spline36", "--dscale=lanczos", "--dscale-blur=0.9", "--dither=fruit", "--target-contrast=inf", "--sub-ass-override=no", "--audio-fallback-to-null=yes",
       `--user-agent=${this.agent}`,   // some servers turn away what isn't a browser
       "--audio-client-name=Binjy", `--gpu-shader-cache-dir=${this.cache}`, `--wid=${this.window}`, `--input-ipc-server=${pipe}`, ...this.more], {stdio: "ignore", windowsHide: true})
     const gone = () => { if (this.run !== run) return; this.run = null; this.line?.destroy(); this.line = null; this.waiting = []; if (this.playing) { this.playing = false; this.tell({name: "gone"}) } }
