@@ -1,4 +1,4 @@
-// What a person can set for the player: the same choices as Plezy's app for Windows, starting from the same values, except for how the picture is drawn: that's as in Moonfin (mpv.ts). Binjy's page draws them from this list.
+// What a person can set for the player: the same choices as Plezy's app for Windows, starting from the same values, except for how the picture is drawn: that's as in Plex (mpv.ts). Binjy's page draws them from this list.
 export type Value = boolean | number | string
 export type Setting = {name: string, group: string, title: string, sub: string, value: Value, choices?: [Value, string][], range?: [number, number], unit?: string}
 

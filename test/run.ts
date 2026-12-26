@@ -208,7 +208,8 @@ try {
   if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("changes HDR colors little from scene to scene", async () => {
     const dark = (await patches("/scenes.mkv")).all.slice(0, 6); await page.evaluate(() => (window as any).binjyPlayer.set("time", 8)); await page.waitForTimeout(2500)
     const lamp = (await colors()).slice(0, 6), most = Math.max(...dark.slice(0, 5).flat().map((v, n) => Math.abs(v - lamp.flat()[n]))); console.log("   with a lamp", JSON.stringify(lamp), "up to", most, "different")
-    assert.ok(most <= 60, `up to ${most} different`)
+    assert.ok(most <= 4, `up to ${most} different`)
+    assert.ok(dark[0][0] > 130 && dark[0][0] < 160, `a face of 60 nits is ${dark[0]}`)   // as in Plex
   })
   // The numbers are the ones in test/sdr.py: nothing may be done to a plain film's colors.
   if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("shows a plain SDR film exactly as it is", async () => {
