@@ -7,7 +7,7 @@ import {addressOf, findBinjy} from "./address.ts"
 import {Mpv} from "./mpv.ts"
 import {hdrOf, type Hdr} from "./hdr.ts"
 import {rateFor, speedOf} from "./rate.ts"
-import {near} from "./near.ts"
+import {heard, home, near} from "./near.ts"
 import {fits, SETTINGS, valuesOf, type Values} from "./settings.ts"
 import {updates, type Updates} from "./update.ts"
 
@@ -132,8 +132,9 @@ function layers(host: BaseWindow, win: BrowserWindow) {
 /** Only Binjy's own page may use the player, and only for what it needs. */
 const trusted = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => !!win && e.sender === win.webContents && e.senderFrame === win.webContents.mainFrame && addressOf(e.senderFrame!.url) === server
 const web = (url: unknown) => typeof url === "string" && /^https?:\/\//i.test(url) && URL.canParse(url) ? url : ""
-ipcMain.on("own-settings", e => { const v = valuesOf(kept.player); e.returnValue = trusted(e) && mpv ? {list: SETTINGS.map(s => ({...s, value: v[s.name]})), update: news?.now()} : null })
+ipcMain.on("own-settings", e => { const v = valuesOf(kept.player); if (trusted(e) && mpv) void heard(); e.returnValue = trusted(e) && mpv ? {list: SETTINGS.map(s => ({...s, value: v[s.name]})), update: news?.now()} : null })
 ipcMain.handle("near", e => trusted(e) ? near() : [])
+ipcMain.handle("home", (e, o) => trusted(e) ? home(o) : "")
 ipcMain.on("own", (e, what: string, o: any) => {
   if (!trusted(e) || !mpv) return
   if (what === "stop") mpv.stop()

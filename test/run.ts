@@ -2,7 +2,7 @@
 import assert from "node:assert/strict"
 import {existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync} from "node:fs"
 import {createSocket} from "node:dgram"
-import {SILO} from "../src/near.ts"
+import {PLEX, SILO} from "../src/near.ts"
 import {createServer, type Server} from "node:http"
 import type {AddressInfo} from "node:net"
 import {tmpdir} from "node:os"
@@ -227,12 +227,20 @@ try {
     const shut = [["who is EmbyServer?", {Address: "http://192.0.2.1:8096", Id: "e", Name: "Jay's server"}], ["who is JellyfinServer?", {Address: "http://192.0.2.2:8096", Id: "j", Name: "Den"}]].map(([ask, says]) => {
       const s = createSocket({type: "udp4", reuseAddr: true}); s.on("message", (d, from) => { if (d.toString() === ask) s.send(JSON.stringify(says), from.port, from.address) }); s.bind(7359); return s
     })
+    const plex = createSocket({type: "udp4", reuseAddr: true}); shut.push(plex)
+    plex.on("message", (d, from) => { if (d.toString() === PLEX) plex.send("HTTP/1.0 200 OK\r\nContent-Type: plex/media-server\r\nPort: 32411\r\nResource-Identifier: p\r\n\r\n", from.port, from.address) }); plex.bind(32414)
     const silo = createSocket({type: "udp4", reuseAddr: true}); shut.push(silo)
     silo.on("message", (d, from) => { if (from.port === 5353 && d.equals(SILO)) silo.send(Buffer.concat([Buffer.from([0, 0, 132, 0, 0, 0, 0, 1, 0, 0, 0, 0]), d.subarray(12)]), 5353, "224.0.0.251") })
     await new Promise<void>(ok => silo.bind(5353, () => { silo.addMembership("224.0.0.251"); ok() }))
     const got: {type: string, address: string}[] = await page.evaluate(() => (window as any).binjyPlayer.near()); for (const s of shut) s.close()
     console.log("  ", JSON.stringify(got)); const has = (type: string, address: RegExp) => assert.ok(got.some(g => g.type === type && address.test(g.address)), type)
-    has("emby", /192\.0\.2\.1|:8096/); has("jellyfin", /192\.0\.2\.2|:8096/); has("silo", /:8096$/)
+    has("emby", /192\.0\.2\.1|:8096/); has("jellyfin", /192\.0\.2\.2|:8096/); has("silo", /:8096$/); has("plex", /:32411$/)
+  })
+  if (OWN) await step("plays from home only if it's the same server", async () => {
+    const s = createServer((q, r) => r.end(q.url === "/identity" ? `{"MediaContainer":{"machineIdentifier":"abc-1234"}}` : `{"Id":"def-5678"}`)); await new Promise<void>(ok => s.listen(0, "127.0.0.1", ok))
+    const where = (type: string, id: string, ...tried: string[]): Promise<string> => page.evaluate(o => (window as any).binjyPlayer.home(o), {type, id, tried})
+    assert.equal(await where("plex", "abc-1234", "http://127.0.0.1:9", at(s) + "/"), at(s)); assert.equal(await where("emby", "def-5678", at(s)), at(s))
+    assert.equal(await where("emby", "abc-1234", at(s)), ""); assert.equal(await where("plex", "abc-1234", at(s).replace("127.0.0.1", "localhost")), ""); s.close()
   })
   await step("Change Binjy", async () => { await page.goto(at(one) + "/"); await press("#servers"); await heading("Where is your Binjy?"); assert.equal(await page.evaluate(() => typeof (window as any).binjyPlayer), "undefined"); await page.fill("input", at(two)); await press("form button"); await page.waitForURL(at(two) + "/") })
   await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setBounds({x: 40, y: 50, width: 900, height: 620}))
