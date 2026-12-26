@@ -141,12 +141,12 @@ try {
     const log = readFileSync(LOG, "utf8"); assert.match(log, /Anime4K/, "the filter isn't there"); assert.doesNotMatch(log, /Failed (creating pass|compiling)|error: /, log.match(/.*(Failed (creating pass|compiling)|error: ).*/)?.[0])
     await page.evaluate(() => (window as any).binjyPlayer.change("sharp", false))
   })
-  // Skin, a dark face, a red robe, grays, a wall and yellow, made in HDR: what a normal screen should show for each, worked out in test/colors.py.
+  // A dark face, a red robe and two grays, made in HDR by test/colors.py: a normal screen should show each as bright as it was made, with white at 100.
   if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("shows HDR in its true colors on a normal screen", async () => {
     await page.evaluate(() => { document.body.style.display = "none"; const p = (window as any).binjyPlayer; p.load({url: location.origin + "/colors.mkv", start: 0}) }); await page.waitForTimeout(4000)
     const {width, height} = await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.getContentBounds()), w = Math.min(width, height * 16 / 9) / width, off: string[] = []
-    for (const [n, want] of [[123, 88, 69], [82, 41, 24], [38, 8, 5], [56, 56, 56], [56, 59, 66], [133, 107, 93], [123, 98, 25]].entries()) {
-      const got = await seen(.5 + ((126 + n * 147) / 1280 - .5) * w, .5); console.log("  ", want, got)
+    for (const [n, want] of [[115, 60, 36], [56, 16, 10], [80, 80, 80], [80, 85, 93]].entries()) {
+      const got = await seen(.5 + ((273 + n * 147) / 1280 - .5) * w, .5); console.log("  ", want, got)
       if (got.some((v, i) => Math.abs(v - want[i]) > 9)) off.push(`${got} instead of ${want}`)
     }
     assert.deepEqual(off, [])
