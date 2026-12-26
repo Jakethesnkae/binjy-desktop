@@ -19,7 +19,7 @@ const lift = process.platform !== "win32" ? () => {} : await import("koffi").the
 
 export class Mpv {
   private run: ChildProcess | null = null; private line: Socket | null = null; private waiting: string[] = []; private kept = new Map<string, unknown>(); private subs = ""; private toldAt = 0; private playing = false; private why = ""
-  private film = false; private shown = ""; private silent = false   // whether this film is HDR, and whether there are no speakers
+  private film = false; private shown = ""; private white: unknown = "auto"; private silent = false   // whether this film is HDR, and whether there are no speakers
   constructor(private program: string, private window: string, private tell: Told, private values: Values, private shaders: string, private cache: string, private agent: string, private more: string[] = []) {}
 
   private start() {
@@ -37,7 +37,7 @@ export class Mpv {
     this.reach(pipe, run, 0)
     WATCHED.forEach((name, n) => this.send("observe_property", n + 1, name))
     for (const [name, value] of this.kept) this.send("set_property", name, value)
-    this.shown = ""; this.apply()
+    this.shown = ""; this.white = "auto"; this.apply()
     this.send("request_log_messages", "v")
   }
   private reach(pipe: string, run: ChildProcess, tries: number) {
@@ -54,7 +54,7 @@ export class Mpv {
     // What went wrong, for the page to show. Never an address, because the sign-in is in there.
     if (m.event === "log-message" && m.text && (/HTTP error \d|certificate|timed out|refused|failed to resolve/i.test(m.text) || !this.why && /^(warn|error|fatal)$/.test(m.level ?? "") && /^(stream|lavf|cplayer)/.test(m.prefix ?? ""))) this.why = m.text.replace(/\S+:\/\/\S+|https?: /g, "").replace(/\s+/g, " ").trim().slice(0, 160)
     if (m.event === "file-loaded" || m.event === "video-reconfig") this.lift()
-    if (m.event === "property-change" && m.name === "video-params" && m.data) { this.film = /pq|hlg/.test((m.data as {gamma?: string}).gamma ?? ""); if (this.values.shader !== "none") this.sharpen() }
+    if (m.event === "property-change" && m.name === "video-params" && m.data) { this.film = /pq|hlg/.test((m.data as {gamma?: string}).gamma ?? ""); this.fit() }
     // Headphones pulled out, or the computer slept: the film goes on in silence, and the sound comes back with the speakers.
     if (m.event === "property-change" && m.name === "current-ao") this.silent = m.data === "null"
     if (m.event === "property-change" && m.name === "audio-device-list" && this.silent && this.playing && !this.more.length) this.send("ao-reload")
@@ -67,8 +67,11 @@ export class Mpv {
     }
   }
 
-  /** NVScaler isn't made for HDR, and the grain filter only for that. */
-  private sharpen() {
+  /** What depends on whether the film is HDR. NVScaler isn't made for that, and the grain filter only for that. */
+  private fit() {
+    // Windows calls a normal screen's white 80, which squeezes an HDR film differently in every scene. 203 is the usual white of an HDR film, so most of it stays as it was made.
+    const white = this.film && this.values.tone === "steady" ? 203 : "auto"
+    if (white !== this.white) this.send("set_property", "hdr-reference-white", this.white = white)
     const use = this.values.shader === (this.film ? "nvscaler" : "grain") ? [] : shadersOf(this.values.shader)
     if (use.join() === this.shown) return
     this.shown = use.join(); this.send("set_property", "glsl-shaders", use.map(f => join(this.shaders, f + ".glsl")))
@@ -77,7 +80,7 @@ export class Mpv {
   /** Tells mpv the settings, or only what's different from before. */
   private apply(before: Record<string, unknown> = {}) {
     for (const [name, value] of Object.entries(mpvOf(this.values))) if (JSON.stringify(value) !== JSON.stringify(before[name]) && !this.more.some(m => m.startsWith(`--${name}=`))) this.send("set_property", name, value)
-    this.sharpen()
+    this.fit()
   }
   /** Stops the film for a moment, while the screen switches. */
   hold(seconds: number) { this.send("set_property", "pause", true); setTimeout(() => this.send("set_property", "pause", this.kept.get("pause") ?? false), seconds * 1000) }
