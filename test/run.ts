@@ -12,7 +12,7 @@ const listen = (binjy: boolean, port = 0) => new Promise<Server>(ok => {
   const s = createServer((q, r) => {
     if (q.url === "/api/auth/options") { r.setHeader("Content-Type", "application/json"); return r.end(binjy ? `{"setup":false}` : "{}") }
     if (q.url === "/missing" || q.url?.endsWith(".mkv") && !/Chrome.*BinjyDesktop/.test(q.headers["user-agent"] ?? "")) { r.statusCode = 403; return r.end() }
-    if (q.url === "/film.mkv" || q.url === "/dolby-vision.mkv") {
+    if (q.url === "/film.mkv" || q.url === "/dolby-vision.mkv" || q.url === "/colors.mkv") {
       const film = readFileSync("test" + q.url), [, from] = q.headers.range?.match(/bytes=(\d+)-/) ?? []
       r.writeHead(from ? 206 : 200, {"Content-Type": "video/x-matroska", "Accept-Ranges": "bytes", "Content-Length": film.length - Number(from ?? 0), ...(from && {"Content-Range": `bytes ${from}-${film.length - 1}/${film.length}`})})
       return r.end(film.subarray(Number(from ?? 0)))
@@ -130,7 +130,7 @@ try {
       for (let n = 0; n < 80; n++) { c = await seen(.6, .6); if (c[1] > 90 && c[1] > c[0] * 2 && c[1] > c[2] * 2) return console.log("  ", how, c, Date.now() - since, "ms"); await page.waitForTimeout(100) }
       throw Error(`${how}: the film should be green, but it is ${c}`)
     }
-    const load = () => page.evaluate(() => { const p = (window as any).binjyPlayer; p.set("pause", false); p.load({url: location.origin + "/dolby-vision.mkv", start: 0}) })
+    const load = (film = "dolby-vision") => page.evaluate(film => { const p = (window as any).binjyPlayer; p.set("pause", false); p.load({url: `${location.origin}/${film}.mkv`, start: 0}) }, film)
     await load(); await green("as it is")
     await page.evaluate(() => (window as any).binjyPlayer.change("sharp", true))
     await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setFullScreen(true)); await page.evaluate(() => (window as any).binjyPlayer.stop())
@@ -140,6 +140,16 @@ try {
     await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setFullScreen(false))
     const log = readFileSync(LOG, "utf8"); assert.match(log, /Anime4K/, "the filter isn't there"); assert.doesNotMatch(log, /Failed (creating pass|compiling)|error: /, log.match(/.*(Failed (creating pass|compiling)|error: ).*/)?.[0])
     await page.evaluate(() => (window as any).binjyPlayer.change("sharp", false))
+  })
+  // Skin, a dark face, a red robe, grays, a wall and yellow, made in HDR: what a normal screen should show for each, worked out in test/colors.py.
+  if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("shows HDR in its true colors on a normal screen", async () => {
+    await page.evaluate(() => { document.body.style.display = "none"; const p = (window as any).binjyPlayer; p.load({url: location.origin + "/colors.mkv", start: 0}) }); await page.waitForTimeout(4000)
+    const {width, height} = await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.getContentBounds()), w = Math.min(width, height * 16 / 9) / width, off: string[] = []
+    for (const [n, want] of [[123, 88, 69], [82, 41, 24], [38, 8, 5], [56, 56, 56], [56, 59, 66], [133, 107, 93], [123, 98, 25]].entries()) {
+      const got = await seen(.5 + ((126 + n * 147) / 1280 - .5) * w, .5); console.log("  ", want, got)
+      if (got.some((v, i) => Math.abs(v - want[i]) > 9)) off.push(`${got} instead of ${want}`)
+    }
+    assert.deepEqual(off, [])
   })
   await step("Change Binjy", async () => { await page.goto(at(one) + "/"); await press("#servers"); await heading("Where is your Binjy?"); assert.equal(await page.evaluate(() => typeof (window as any).binjyPlayer), "undefined"); await page.fill("input", at(two)); await press("form button"); await page.waitForURL(at(two) + "/") })
   await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setBounds({x: 40, y: 50, width: 900, height: 620}))

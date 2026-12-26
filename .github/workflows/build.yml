@@ -21,6 +21,9 @@ jobs:
       - run: npm ci
       - if: runner.os == 'Windows'
         run: npm run mpv
+      - if: runner.os == 'Windows'
+        run: node test/try.ts
+        continue-on-error: true
       - if: runner.os == 'Linux'
         run: PICTURES=1 xvfb-run -a npm test
       - if: runner.os != 'Linux'

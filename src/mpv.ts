@@ -52,6 +52,8 @@ export class Mpv {
     // What went wrong, for the page to show. Never an address, because the sign-in is in there.
     if (m.event === "log-message" && m.text && (/HTTP error \d|certificate|timed out|refused|failed to resolve/i.test(m.text) || !this.why && /^(warn|error|fatal)$/.test(m.level ?? "") && /^(stream|lavf|cplayer)/.test(m.prefix ?? ""))) this.why = m.text.replace(/\S+:\/\/\S+|https?: /g, "").replace(/\s+/g, " ").trim().slice(0, 160)
     if (m.event === "file-loaded" || m.event === "video-reconfig") this.lift()
+    // HDR is made for a white of 203. On a normal screen mpv would ask Windows, which says 80 there, and everything would be shown far too bright.
+    if (m.event === "property-change" && m.name === "video-target-params") this.send("set_property", "hdr-reference-white", /pq|hlg/.test((m.data as {gamma?: string} | null)?.gamma ?? "") ? "auto" : 203)
     if (m.event === "file-loaded") { if (this.subs) this.send("sub-add", this.subs, "select"); this.tell({name: "loaded"}) }
     else if (m.event === "playback-restart") { this.toldAt = 0; this.tell({name: "ready"}) }
     else if (m.event === "end-file" && m.reason === "error") { this.playing = false; this.tell({name: "failed", data: this.why}) }
