@@ -28,7 +28,7 @@ async function start(data: string) {
 const outside = () => app.evaluate(() => (globalThis as any).outside.splice(0) as string[])
 const press = (id: string) => page.evaluate(id => document.querySelector<HTMLElement>(id)!.click(), id)   // Playwright's own click waits for a page that the app doesn't let in
 const heading = (text: string) => page.waitForFunction(t => document.querySelector("h1")?.textContent === t, text)
-const shot = async (name: string) => { if (pictures) await page.screenshot({path: `${pictures}/${process.platform}-${name}.png`}) }
+const shot = async (name: string) => { if (pictures) await page.screenshot({path: `${pictures}/${process.platform}-${name}.png`}).catch(() => {}) }   // some build machines can't
 const step = async (what: string, run: () => Promise<unknown>) => { await run(); console.log("ok", what) }
 
 const data = mkdtempSync(join(tmpdir(), "binjy-")), one = await listen(true), two = await listen(true), other = await listen(false)
