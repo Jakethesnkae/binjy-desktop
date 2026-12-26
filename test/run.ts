@@ -131,9 +131,12 @@ try {
     const load = () => page.evaluate(() => { const p = (window as any).binjyPlayer; p.set("pause", false); p.load({url: location.origin + "/dolby-vision.mkv", start: 0}) })
     await load(); await green("as it is")
     await page.evaluate(() => (window as any).binjyPlayer.change("sharp", true))
-    await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setFullScreen(true)); await load(); await green("sharper")
-    const stop = () => app.evaluate(async () => {}), l = readFileSync(LOG, "utf8"); await stop()
-    console.log("::notice::" + (took.join(", ") + "\n" + l.split("\n").filter(l => /ArtCNN|cache|slow|took|\d ms|compil/i.test(l)).slice(-70).map(l => l.slice(0, 180)).join("\n")).replaceAll("\n", "%0A"))
+    await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setFullScreen(true)); for (const how of ["sharper", "sharper again"]) {
+      await page.evaluate(() => (window as any).binjyPlayer.stop())
+      for (let n = 0; n < 100 && Math.max(...await seen(.6, .6)) > 20; n++) await page.waitForTimeout(100)
+      await load(); await green(how); await page.waitForTimeout(3000); await green(how + ", 3 s later")
+    }
+    console.log("::notice::" + (took.join(", ") + "\n" + readFileSync(LOG, "utf8").split("\n").filter(l => /ArtCNN|Spent \d{3,}|\]\[[we]\]|loadfile|first video frame|glsl-shaders|playback restart/i.test(l)).slice(-60).map(l => l.slice(0, 170)).join("\n")).replaceAll("\n", "%0A"))
     await page.waitForFunction(() => "screen-hz" in (window as any).heard)
     await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setFullScreen(false))
     const log = readFileSync(LOG, "utf8"); assert.match(log, /ArtCNN/, "the filter isn't there"); assert.doesNotMatch(log, /Failed (creating pass|compiling)|error: /, log.match(/.*(Failed (creating pass|compiling)|error: ).*/)?.[0])
