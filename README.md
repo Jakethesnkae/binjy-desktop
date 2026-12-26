@@ -49,6 +49,7 @@ npm run pack   # makes the installer for this computer, in release/
 - `shaders/grain.glsl`: takes out heavy grain. `test/colors.py` and `test/dolby-vision.py` make the test films
 - `shaders/`, the rest: [NVScaler](https://gist.github.com/agyild/7e8951915b2bf24526a9343d951db214), [ArtCNN](https://github.com/Artoriuz/ArtCNN) and [Anime4K](https://github.com/bloc97/Anime4K), unchanged, MIT licenses
 - `src/settings.ts`: what can be set, and what that is for mpv
+- `src/near.ts`: finds Emby, Jellyfin and Silo on the same network
 - `src/update.ts`: updates of the Windows app, from this repository's releases
 - `src/address.ts`: which addresses are accepted, and whether Binjy answers there. The same file as in the Android app
 - `page/`: the screen that asks for an address
