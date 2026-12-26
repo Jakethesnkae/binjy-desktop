@@ -123,23 +123,20 @@ try {
   })
   // Without its Dolby part, this film would be brown. The filter only works on a film smaller than the screen, so it's tried in full screen.
   if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("shows Dolby Vision in its own colors, also with sharper upscaling", async () => {
-    const took: string[] = [], green = async (how: string) => {
+    const green = async (how: string) => {
       let c: number[] = []; const since = Date.now()
-      for (let n = 0; n < 400; n++) { c = await seen(.6, .6); if (c[1] > 90 && c[1] > c[0] * 2 && c[1] > c[2] * 2) { took.push(`${how} ${Date.now() - since} ms`); return console.log("  ", how, c) } await page.waitForTimeout(100) }
-      throw Error(`${how}: the film should be green, but it is ${c}\n${readFileSync(LOG, "utf8").split("\n").filter(l => /ArtCNN|shader|spirv|hlsl|error|fail|cache|warn|\]\[[we]\]|loadfile|glsl/i.test(l)).slice(-60).map(l => l.slice(0, 200)).join("\n")}`)
+      for (let n = 0; n < 80; n++) { c = await seen(.6, .6); if (c[1] > 90 && c[1] > c[0] * 2 && c[1] > c[2] * 2) return console.log("  ", how, c, Date.now() - since, "ms"); await page.waitForTimeout(100) }
+      throw Error(`${how}: the film should be green, but it is ${c}`)
     }
     const load = () => page.evaluate(() => { const p = (window as any).binjyPlayer; p.set("pause", false); p.load({url: location.origin + "/dolby-vision.mkv", start: 0}) })
     await load(); await green("as it is")
     await page.evaluate(() => (window as any).binjyPlayer.change("sharp", true))
-    await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setFullScreen(true)); for (const how of ["sharper", "sharper again"]) {
-      await page.evaluate(() => (window as any).binjyPlayer.stop())
-      for (let n = 0; n < 100 && Math.max(...await seen(.6, .6)) > 20; n++) await page.waitForTimeout(100)
-      await load(); await green(how); await page.waitForTimeout(3000); await green(how + ", 3 s later")
-    }
-    console.log("::notice::" + (took.join(", ") + "\n" + readFileSync(LOG, "utf8").split("\n").filter(l => /ArtCNN|Spent \d{3,}|\]\[[we]\]|loadfile|first video frame|glsl-shaders|playback restart/i.test(l)).slice(-60).map(l => l.slice(0, 170)).join("\n")).replaceAll("\n", "%0A"))
+    await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setFullScreen(true)); await page.evaluate(() => (window as any).binjyPlayer.stop())
+    for (let n = 0; n < 100 && Math.max(...await seen(.6, .6)) > 20; n++) await page.waitForTimeout(100)
+    await load(); await green("sharper")   // within 8 s, from black
     await page.waitForFunction(() => "screen-hz" in (window as any).heard)
     await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setFullScreen(false))
-    const log = readFileSync(LOG, "utf8"); assert.match(log, /ArtCNN/, "the filter isn't there"); assert.doesNotMatch(log, /Failed (creating pass|compiling)|error: /, log.match(/.*(Failed (creating pass|compiling)|error: ).*/)?.[0])
+    const log = readFileSync(LOG, "utf8"); assert.match(log, /Anime4K/, "the filter isn't there"); assert.doesNotMatch(log, /Failed (creating pass|compiling)|error: /, log.match(/.*(Failed (creating pass|compiling)|error: ).*/)?.[0])
     await page.evaluate(() => (window as any).binjyPlayer.change("sharp", false))
   })
   await step("Change Binjy", async () => { await page.goto(at(one) + "/"); await press("#servers"); await heading("Where is your Binjy?"); assert.equal(await page.evaluate(() => typeof (window as any).binjyPlayer), "undefined"); await page.fill("input", at(two)); await press("form button"); await page.waitForURL(at(two) + "/") })
@@ -162,6 +159,6 @@ try {
   await step("starts with a broken settings file", async () => { await start(data); await heading("Can't reach https://app.metadb.net"); await app.close() })
 } catch (e) {
   if (pictures) await page!.screenshot({path: `${pictures}/${process.platform}-problem.png`}).catch(() => {})
-  console.error("::error::" + String(e instanceof Error ? e.stack : e).replaceAll("\n", "%0A").slice(0, 12000), "%0Aat " + page!?.url())
+  console.error("::error::" + String(e instanceof Error ? e.stack : e).replaceAll("\n", "%0A").slice(0, 3000), "%0Aat " + page!?.url())
   process.exitCode = 1
 } finally { await app!?.close().catch(() => {}); process.exit() }

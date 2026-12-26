@@ -21,7 +21,7 @@ const keep = (more: Kept) => { kept = {...kept, ...more}; try { writeFileSync(fi
 // On Windows, mpv plays the video. It draws into the window with the frame (host), and the page lies on top of that in a see-through one (win).
 // Elsewhere there's one window, and the page plays the video itself.
 const PLAYER = process.env.BINJY_MPV ?? join(process.resourcesPath, "mpv/mpv.exe"), LAYERS = (process.platform === "win32" || !!process.env.BINJY_MPV) && existsSync(PLAYER)
-const SHARPENER = ["../shaders", "shaders"].map(at => join(app.getAppPath(), at, "ArtCNN_C4F16.glsl")).find(f => existsSync(f)) ?? ""   // next to the packed app, or in this folder
+const SHARPENER = ["../shaders", "shaders"].map(at => join(app.getAppPath(), at, "Anime4K_Upscale_CNN_x2_M.glsl")).find(f => existsSync(f)) ?? ""   // next to the packed app, or in this folder
 const settings = (): Settings => ({hdr: kept.hdr !== false, spdif: !!kept.spdif, refresh: kept.refresh !== false, sharp: !!kept.sharp})
 let win: BrowserWindow | null = null, host: BaseWindow | null = null, mpv: Mpv | null = null
 let server = addressOf(kept.server) ?? USUAL, pace = () => {}

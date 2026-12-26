@@ -42,7 +42,7 @@ npm run pack   # makes the installer for this computer, in release/
 - `src/main.ts`: the window, the menu, and which pages may open in it
 - `src/mpv.ts`, `src/preload.cts`: runs mpv and connects it to Binjy's page. `npm run mpv` fetches it on Windows, from the mpv project, and checks its fingerprint
 - `src/rate.ts`: the screen's speed in full screen
-- `shaders/`: [ArtCNN](https://github.com/Artoriuz/ArtCNN) C4F16, unchanged, MIT license: the sharper upscaling
+- `shaders/`: the sharper upscaling, from [Anime4K](https://github.com/bloc97/Anime4K), unchanged, MIT license. ArtCNN took 28 seconds to its first picture on Windows, this one 1
 - `src/address.ts`: which addresses are accepted, and whether Binjy answers there. The same file as in the Android app
 - `page/`: the screen that asks for an address
 
