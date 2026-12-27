@@ -16,7 +16,7 @@ const listen = (binjy: boolean, port = 0) => new Promise<Server>(ok => {
   const s = createServer((q, r) => {
     if (q.url === "/api/auth/options") { r.setHeader("Content-Type", "application/json"); return r.end(binjy ? `{"setup":false}` : "{}") }
     if (q.url === "/missing" || q.url?.endsWith(".mkv") && !/Chrome.*BinjyDesktop/.test(q.headers["user-agent"] ?? "")) { r.statusCode = 403; return r.end() }
-    if (/^\/(film|dolby-vision|dolby-vision-8|colors|teal|grain|scenes|sdr)\.mkv$/.test(q.url ?? "")) {
+    if (/^\/(film|dolby-vision|dolby-vision-8|colors|teal|window|grain|scenes|sdr)\.mkv$/.test(q.url ?? "")) {
       const film = readFileSync("test" + q.url), [, from] = q.headers.range?.match(/bytes=(\d+)-/) ?? []
       r.writeHead(from ? 206 : 200, {"Content-Type": "video/x-matroska", "Accept-Ranges": "bytes", "Content-Length": film.length - Number(from ?? 0), ...(from && {"Content-Range": `bytes ${from}-${film.length - 1}/${film.length}`})})
       return r.end(film.subarray(Number(from ?? 0)))
@@ -208,6 +208,11 @@ try {
   if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("keeps strong teals and greens as strong as Plex does", async () => {
     const {all} = await patches("/teal.mkv"), red = Math.max(...[0, 1, 3, 5, 6, 7].map(n => all[n][0]))
     assert.ok(red <= 2, `up to ${red} red`); assert.ok(Math.max(...all[4]) - Math.min(...all[4]) <= 4, `gray ${all[4]}`)
+  })
+  // Also test/colors.py: a window in a dark room. The numbers are what mpv's older way of drawing makes of it, which is Plex's.
+  if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("keeps a window in a dark room as bright as Plex does", async () => {
+    const {all} = await patches("/window.mkv"), want = [[47, 59, 67], [60, 90, 103], [92, 139, 159], [131, 160, 169], [157, 181, 191], [172, 198, 206], [189, 205, 212], [200, 211, 215]], off = Math.max(...all.flat().map((v, n) => Math.abs(v - want.flat()[n])))
+    console.log("   up to", off, "from Plex"); assert.ok(off <= 16, `up to ${off} different`)
   })
   // test/scenes.py: the same six colors in a dark room, and next to a lamp. mpv's own curve moves them by 99.
   if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("changes HDR colors little from scene to scene", async () => {

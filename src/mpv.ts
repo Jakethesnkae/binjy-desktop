@@ -7,7 +7,7 @@ import {join} from "node:path"
 import {mpvOf, shadersOf, type Values} from "./settings.ts"
 
 type Told = (what: {name: string, data?: unknown}) => void
-const WATCHED = ["time-pos", "duration", "demuxer-cache-time", "eof-reached", "paused-for-cache", "video-params", "video-target-params", "audio-out-params", "audio-codec-name", "hwdec-current", "estimated-vf-fps", "container-fps", "frame-drop-count", "current-ao", "audio-device-list"]
+const WATCHED = ["time-pos", "duration", "demuxer-cache-time", "eof-reached", "paused-for-cache", "video-params", "video-target-params", "audio-out-params", "audio-codec-name", "hwdec-current", "estimated-vf-fps", "container-fps", "frame-drop-count", "current-tracks/video/dolby-vision-profile", "current-ao", "audio-device-list"]
 
 // Electron keeps an empty layer in every window, and Windows puts mpv's window underneath it. This lifts mpv's to the top.
 const lift = process.platform !== "win32" ? () => {} : await import("koffi").then(({default: koffi}) => {
@@ -19,7 +19,7 @@ const lift = process.platform !== "win32" ? () => {} : await import("koffi").the
 
 export class Mpv {
   private run: ChildProcess | null = null; private line: Socket | null = null; private waiting: string[] = []; private kept = new Map<string, unknown>(); private subs = ""; private toldAt = 0; private playing = false; private why = ""
-  private film = false; private shown = ""; private white: unknown = "auto"; private silent = false   // whether this film is HDR, and whether there are no speakers
+  private film = false; private shown = ""; private white: unknown = "auto"; private dolby = 0; private filter = ""; private silent = false   // whether this film is HDR, and whether there are no speakers
   constructor(private program: string, private window: string, private tell: Told, private values: Values, private shaders: string, private cache: string, private agent: string, private more: string[] = []) {}
 
   private start() {
@@ -29,8 +29,9 @@ export class Mpv {
     const run = this.run = spawn(this.program, ["--no-config", "--load-scripts=no", "--ytdl=no", "--osc=no", "--osd-level=0", "--input-default-bindings=no", "--input-vo-keyboard=no", "--input-cursor=no", "--cursor-autohide=no", "--no-terminal",
       "--load-unsafe-playlists=no", "--audio-display=no", "--idle=yes", "--force-window=yes", "--keep-open=yes", "--vo=gpu-next", "--cache=yes", "--demuxer-max-bytes=400MiB", "--demuxer-max-back-bytes=150MiB", "--network-timeout=20",
       // As in Plex: colors a screen can't show are cut off. mpv's own way bends them back, which turns strong greens and teals a little gray.
+      // Also as in Plex: one brightness for the whole film. Measured scene by scene, a window in a dark room is as bright as the screen gets.
       // As Plezy has it: HDR the way mpv does it, black is really black, and subtitles as their file has them.
-      "--tone-mapping=bt.2390", "--gamut-mapping-mode=clip", "--scale=spline36", "--cscale=spline36", "--dscale=lanczos", "--dscale-blur=0.9", "--dither=fruit", "--target-contrast=inf", "--sub-ass-override=no", "--audio-fallback-to-null=yes",
+      "--tone-mapping=bt.2390", "--tone-mapping-param=0.5", "--hdr-compute-peak=no", "--gamut-mapping-mode=clip", "--scale=spline36", "--cscale=spline36", "--dscale=lanczos", "--dscale-blur=0.9", "--dither=fruit", "--target-contrast=inf", "--sub-ass-override=no", "--audio-fallback-to-null=yes",
       `--user-agent=${this.agent}`,   // some servers turn away what isn't a browser
       "--audio-client-name=Binjy", `--gpu-shader-cache-dir=${this.cache}`, `--wid=${this.window}`, `--input-ipc-server=${pipe}`, ...this.more], {stdio: "ignore", windowsHide: true})
     const gone = () => { if (this.run !== run) return; this.run = null; this.line?.destroy(); this.line = null; this.waiting = []; if (this.playing) { this.playing = false; this.tell({name: "gone"}) } }
@@ -38,7 +39,7 @@ export class Mpv {
     this.reach(pipe, run, 0)
     WATCHED.forEach((name, n) => this.send("observe_property", n + 1, name))
     for (const [name, value] of this.kept) this.send("set_property", name, value)
-    this.shown = ""; this.white = "auto"; this.apply()
+    this.shown = ""; this.white = "auto"; this.filter = ""; this.apply()
     this.send("request_log_messages", "v")
   }
   private reach(pipe: string, run: ChildProcess, tries: number) {
@@ -56,6 +57,7 @@ export class Mpv {
     if (m.event === "log-message" && m.text && (/HTTP error \d|certificate|timed out|refused|failed to resolve/i.test(m.text) || !this.why && /^(warn|error|fatal)$/.test(m.level ?? "") && /^(stream|lavf|cplayer)/.test(m.prefix ?? ""))) this.why = m.text.replace(/\S+:\/\/\S+|https?: /g, "").replace(/\s+/g, " ").trim().slice(0, 160)
     if (m.event === "file-loaded" || m.event === "video-reconfig") this.lift()
     if (m.event === "property-change" && m.name === "video-params" && m.data) { this.film = /pq|hlg/.test((m.data as {gamma?: string}).gamma ?? ""); this.fit() }
+    if (m.event === "property-change" && m.name?.endsWith("dolby-vision-profile")) { this.dolby = Number(m.data) || 0; this.fit() }
     // Headphones pulled out, or the computer slept: the film goes on in silence, and the sound comes back with the speakers.
     if (m.event === "property-change" && m.name === "current-ao") this.silent = m.data === "null"
     if (m.event === "property-change" && m.name === "audio-device-list" && this.silent && this.playing && !this.more.length) this.send("ao-reload")
@@ -73,6 +75,9 @@ export class Mpv {
     // Windows calls a normal screen's white 80, which shows HDR films 2.5 times as bright as Plex does, with gray shadows. 203 is what they are made for.
     const white = this.film ? 203 : "auto"
     if (white !== this.white) this.send("set_property", "hdr-reference-white", this.white = white)
+    // HDR10+ and Dolby Vision say how bright each scene is, which Plex doesn't follow. Dolby's profiles 7 and 8 have plain HDR underneath; 5 has only Dolby's own colors.
+    const filter = "format:hdr10plus=no" + (this.dolby === 7 || this.dolby === 8 ? ":dolbyvision=no" : "")
+    if (filter !== this.filter) this.send("set_property", "vf", this.filter = filter)
     const use = this.values.shader === (this.film ? "nvscaler" : "grain") ? [] : shadersOf(this.values.shader)
     if (use.join() === this.shown) return
     this.shown = use.join(); this.send("set_property", "glsl-shaders", use.map(f => join(this.shaders, f + ".glsl")))

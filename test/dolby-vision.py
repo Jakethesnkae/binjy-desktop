@@ -29,7 +29,11 @@ def dolby(p,Y,L,base,rate,to):
     for v in(0 if p==5 else 1<<24,1<<27,1<<27):u(32,v)
     for v in L.flat:u(16,int(v)&65535)
     u(16,65535);u(16,0);u(16,0);u(32,0);u(5,12);u(2,2 if p==5 else 0);u(2,0);u(2,1);u(12,62);u(12,3079);u(10,42)
-    ue(0)
+    if p==8:   # says that nothing here is brighter than 250 nits, which must not change the picture
+        ue(1)
+        while len(b)%8:b.append(0)
+        ue(5);u(8,1);u(12,0);u(12,2466);u(12,1000);u(4,0)
+    else: ue(0)
     while len(b)%8:b.append(0)
     d=bytes(int(''.join(map(str,b[i:i+8])),2) for i in range(0,len(b),8))
     d=b'\x19'+d+crc(d).to_bytes(4,'big')+b'\x80'
