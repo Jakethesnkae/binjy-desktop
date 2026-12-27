@@ -31,7 +31,7 @@ export class Mpv {
       // As in Plex: colors a screen can't show are cut off. mpv's own way bends them back, which turns strong greens and teals a little gray.
       // As in Silo: one brightness for the whole film. Measured scene by scene, a window in a dark room is as bright as the screen gets.
       // As Plezy has it: HDR the way mpv does it, black is really black, and subtitles as their file has them.
-      "--tone-mapping=bt.2390", "--tone-mapping-param=0.5", "--hdr-compute-peak=no", "--gamut-mapping-mode=clip", "--scale=spline36", "--cscale=spline36", "--dscale=lanczos", "--dscale-blur=0.9", "--dither=fruit", "--target-contrast=inf", "--sub-ass-override=no", "--audio-fallback-to-null=yes",
+      "--tone-mapping=bt.2390", "--hdr-compute-peak=no", "--gamut-mapping-mode=clip", "--scale=spline36", "--cscale=spline36", "--dscale=lanczos", "--dscale-blur=0.9", "--dither=fruit", "--target-contrast=inf", "--sub-ass-override=no", "--audio-fallback-to-null=yes",
       `--user-agent=${this.agent}`,   // some servers turn away what isn't a browser
       "--audio-client-name=Binjy", `--gpu-shader-cache-dir=${this.cache}`, `--wid=${this.window}`, `--input-ipc-server=${pipe}`, ...this.more], {stdio: "ignore", windowsHide: true})
     const gone = () => { if (this.run !== run) return; this.run = null; this.line?.destroy(); this.line = null; this.waiting = []; if (this.playing) { this.playing = false; this.tell({name: "gone"}) } }
@@ -77,7 +77,7 @@ export class Mpv {
     const white = this.film ? 203 : "auto"
     if (white !== this.white) this.send("set_property", "hdr-reference-white", this.white = white)
     // HDR10+ and Dolby Vision say how bright each scene is, which Silo and Plex don't follow. Dolby's profiles 7 and 8 have plain HDR underneath; 5 has only Dolby's own colors.
-    // On a normal screen every film counts as made for 1000 nits, as in Silo, so one made for 4000 isn't darker. An HDR screen gets the film's own number.
+    // On a normal screen every film counts as made for 1000 nits, as in Silo, so one made for 4000 isn't darker. It also comes out within 8 of 255 of Plex. An HDR screen gets the film's own number.
     const filter = "format:hdr10plus=no" + (this.dolby === 7 || this.dolby === 8 ? ":dolbyvision=no" : "") + (this.film && !this.vivid ? ":max-luma=1000" : "")
     if (filter !== this.filter) this.send("set_property", "vf", this.filter = filter)
     const use = this.values.shader === (this.film ? "nvscaler" : "grain") ? [] : shadersOf(this.values.shader)
