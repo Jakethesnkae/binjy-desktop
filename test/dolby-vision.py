@@ -44,7 +44,17 @@ def dolby(p,Y,L,base,rate,to):
     nal=b'\0\0\0\1'+bytes([62<<1,1])+bytes(e)
     s=open(base,'rb').read();parts=s.split(b'\0\0\0\1\x46\1')   # one per picture
     open('/tmp/dv.hevc','wb').write(parts[0]+b''.join(b'\0\0\0\1\x46\1'+x+nal for x in parts[1:]));print('pictures',len(parts)-1)
-    subprocess.run(['ffmpeg','-v','warning','-y','-fflags','+genpts','-r',rate,'-i','/tmp/dv.hevc','-c','copy','-bsf:v',f'setts=pts=N/({rate})/TB:dts=N/({rate})/TB:duration=1/({rate})/TB',to])
+    subprocess.run(['ffmpeg','-v','warning','-y','-fflags','+genpts','-r',rate,'-i','/tmp/dv.hevc','-c','copy','-tag:v','hvc1','-bsf:v',f'setts=pts=N/({rate})/TB:dts=N/({rate})/TB:duration=1/({rate})/TB','/tmp/dv.mp4'],check=True)
+    # Real films also say outside of the picture which profile they are. MP4 has a box for that, which ffmpeg copies.
+    m=open('/tmp/dv.mp4','rb').read();box=b'\0\0\0\x20dvcC\1\0'+(p<<9|1<<3|5).to_bytes(2,'big')+bytes([(p==8)<<4])+bytes(19)
+    end=m.find(b'hvc1',m.find(b'stsd'))-4;end+=int.from_bytes(m[end:end+4],'big');m=bytearray(m[:end]+box+m[end:])
+    for name in(b'moov',b'trak',b'mdia',b'minf',b'stbl',b'stsd',b'hvc1'):
+        i=m.find(name,m.find(b'moov'))-4;m[i:i+4]=(int.from_bytes(m[i:i+4],'big')+32).to_bytes(4,'big')
+    if m.find(b'moov')<m.find(b'mdat'):   # then the pictures have moved too
+        i=m.find(b'stco')
+        for k in range(i+12,i+12+4*int.from_bytes(m[i+8:i+12],'big'),4):m[k:k+4]=(int.from_bytes(m[k:k+4],'big')+32).to_bytes(4,'big')
+    open('/tmp/dv.mp4','wb').write(m)
+    subprocess.run(['ffmpeg','-v','warning','-y','-i','/tmp/dv.mp4','-c','copy','-strict','unofficial',to],check=True)
 dolby(5,Y,L,'/tmp/bl.hevc','24000/1001','test/dolby-vision.mkv')
 subprocess.run(['ffmpeg','-v','error','-y','-stream_loop','4','-i','test/colors.mkv','-c:v','libx265','-crf','16','-x265-params','log-level=error:hdr10=1:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,50):max-cll=1000,200:keyint=48:bframes=0:repeat-headers=1:aud=1','-f','hevc','/tmp/bl8.hevc'],check=True)
 dolby(8,np.array([[9574,0,13802],[9574,-1540,-5348],[9574,17610,0]]),np.array([[7222,8771,390],[2654,12430,1300],[0,422,15962]]),'/tmp/bl8.hevc','24','test/dolby-vision-8.mkv')
