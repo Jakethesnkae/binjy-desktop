@@ -24,14 +24,14 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           Copy-Item release-store/Mizly-win-x64.appx try.appx
-          Expand-Archive release-store/Mizly-win-x64.appx open; [xml]$m = Get-Content open/AppxManifest.xml
+          Copy-Item try.appx try.zip; Expand-Archive try.zip open; [xml]$m = Get-Content open/AppxManifest.xml
           $c = New-SelfSignedCertificate -Type Custom -Subject $m.Package.Identity.Publisher -KeyUsage DigitalSignature -CertStoreLocation Cert:\LocalMachine\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
           Export-Certificate $c -FilePath try.cer | Out-Null; Import-Certificate try.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null; Import-Certificate try.cer -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
           $tool = (Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe')[-1].FullName
           & $tool sign /fd SHA256 /sm /sha1 $c.Thumbprint try.appx; if ($LASTEXITCODE) { exit 1 }
           Add-AppxPackage try.appx
           $p = Get-AppxPackage $m.Package.Identity.Name; $p | Format-List Name, Version, Publisher, Status, InstallLocation
-          "MIZLY_APP=$($p.InstallLocation)\app\Mizly.exe" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          "MIZLY_APP=$($p.InstallLocation)\app\Mizly.exe" | Out-File $env:GITHUB_ENV -Append -Encoding ascii
           Start-Process "shell:AppsFolder\$($p.PackageFamilyName)!Mizly"; Start-Sleep 20
           $n = @(Get-Process Mizly | Where-Object Path -like "$($p.InstallLocation)*").Count; "$n processes"
           Get-Process Mizly | Stop-Process -Force; if ($n -lt 3) { throw 'It did not start' }
