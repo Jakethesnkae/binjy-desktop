@@ -6,9 +6,10 @@ export default {
   ...build,
   extends: null,
   directories: {output: "release-store"},
+  artifactName: "Mizly-for-the-Store.${ext}",
   win: {...build.win, target: ["appx"]},
   appx: {
-    identityName: "Mizly", publisher: "CN=Mizly", publisherDisplayName: "Mizly",
+    identityName: "mizly.mizly", publisher: "CN=E061341A-90F0-4961-B32B-ABE44386EFFD", publisherDisplayName: "Mizly",
     applicationId: "Mizly", backgroundColor: "transparent", minVersion: "10.0.17763.0", maxVersionTested: "10.0.26100.0"
   },
   // The Store takes no version that starts with 0, so there 0.6.13 is called 1.6.13. The app itself still says 0.6.13.
