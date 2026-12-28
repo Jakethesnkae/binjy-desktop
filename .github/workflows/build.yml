@@ -13,7 +13,7 @@ jobs:
       # GitHub can take very long to start a Mac, so that one is only built when someone starts this by hand.
       matrix: {os: "${{fromJSON(github.event_name == 'workflow_dispatch' && '[\"windows-2025\", \"macos-15\", \"ubuntu-24.04\"]' || '[\"windows-2025\", \"ubuntu-24.04\"]')}}"}
     runs-on: ${{matrix.os}}
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -30,23 +30,6 @@ jobs:
       - if: runner.os == 'Windows'
         run: node test/run.ts
         env: {MIZLY_APP: 'release\win-unpacked\Mizly.exe'}
-      # The one for the Microsoft Store. Here it's installed without a signature, which Windows only allows a developer; the Store signs it.
-      - if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          npm run pack-store; if ($LASTEXITCODE) { exit 1 }
-          reg add HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock /t REG_DWORD /f /v AllowDevelopmentWithoutDevLicense /d 1
-          Expand-Archive release-store/Mizly-win-x64.appx release-store/open
-          Remove-Item 'release-store/open/AppxBlockMap.xml', 'release-store/open/[[]Content_Types[]].xml' -ErrorAction SilentlyContinue
-          Get-Content release-store/open/AppxManifest.xml
-          Add-AppxPackage -Register release-store/open/AppxManifest.xml -ErrorAction Stop
-          $p = Get-AppxPackage *Mizly*; $p | Format-List Name, Version, Publisher, InstallLocation
-          Start-Process "shell:AppsFolder\$($p.PackageFamilyName)!Mizly"; Start-Sleep 15
-          Get-Process Mizly -ErrorAction Stop | Format-Table Id, Path; Stop-Process -Name Mizly -Force
-          $env:MIZLY_STORE = 1; $env:MIZLY_APP = 'release-store/open/app/Mizly.exe'; node test/run.ts; exit $LASTEXITCODE
-      - if: runner.os == 'Windows'
-        uses: actions/upload-artifact@v7
-        with: {name: store, path: "release-store/*.appx", if-no-files-found: error}
       # Mizly Test: the same app with Mizly inside it, so it needs no server. It installs next to the usual one.
       - if: runner.os == 'Linux'
         run: npm run server && PICTURES=1 xvfb-run -a npm run test-alone

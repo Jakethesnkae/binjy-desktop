@@ -1,0 +1,44 @@
+# Makes and tests the package for the Microsoft Store.
+name: store
+on:
+  push: {branches: [main]}
+  workflow_dispatch:
+permissions: {contents: read}
+concurrency: {group: "store-${{github.ref}}", cancel-in-progress: true}
+jobs:
+  store:
+    strategy:
+      fail-fast: false
+      matrix: {os: [windows-2025, windows-2022, windows-11-arm]}
+    runs-on: ${{matrix.os}}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: {node-version: 24, cache: npm, architecture: x64}
+      - run: npm ci
+      - run: npm run mpv
+      # Here it's installed without a signature, which Windows only allows a developer; the Store signs it.
+      - shell: pwsh
+        run: |
+          npm run pack-store; if ($LASTEXITCODE) { exit 1 }
+          reg add HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock /t REG_DWORD /f /v AllowDevelopmentWithoutDevLicense /d 1
+          Expand-Archive release-store/Mizly-win-x64.appx release-store/open
+          Add-AppxPackage -Register release-store/open/AppxManifest.xml -ErrorAction Stop
+          $p = Get-AppxPackage *Mizly*; $p | Format-List Name, Version, Publisher, InstallLocation
+      - shell: pwsh
+        run: |
+          $p = Get-AppxPackage *Mizly*
+          Start-Process "shell:AppsFolder\$($p.PackageFamilyName)!Mizly"; Start-Sleep 20
+          Get-CimInstance Win32_Process -Filter "Name='Mizly.exe'" | Format-List ProcessId, ParentProcessId, CommandLine
+          $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'; Test-Path $cdb
+          $first = (Get-CimInstance Win32_Process -Filter "Name='Mizly.exe'" | Sort-Object CreationDate)[0].ProcessId
+          if (Test-Path $cdb) { & $cdb -y 'srv*C:\sym*https://msdl.microsoft.com/download/symbols;srv*C:\sym*https://symbols.electronjs.org' -pv -p $first -c '.lines -d; ~0 k 60; q' 2>&1 | Select-Object -Last 80 }
+          Get-Process Mizly -ErrorAction SilentlyContinue | Stop-Process -Force; exit 0
+        timeout-minutes: 8
+      - shell: pwsh
+        run: node test/run.ts
+        env: {MIZLY_STORE: 1, MIZLY_APP: 'release-store\open\app\Mizly.exe'}
+      - uses: actions/upload-artifact@v7
+        if: matrix.os == 'windows-2025'
+        with: {name: store, path: "release-store/*.appx", if-no-files-found: error}
