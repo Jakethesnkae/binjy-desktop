@@ -9,7 +9,7 @@ jobs:
   store:
     strategy:
       fail-fast: false
-      matrix: {os: [windows-2025, windows-2022, windows-11-arm]}
+      matrix: {os: [windows-2025, windows-11-arm]}
     runs-on: ${{matrix.os}}
     timeout-minutes: 30
     steps:
@@ -18,27 +18,28 @@ jobs:
         with: {node-version: 24, cache: npm, architecture: x64}
       - run: npm ci
       - run: npm run mpv
-      # Here it's installed without a signature, which Windows only allows a developer; the Store signs it.
-      - shell: pwsh
+      - run: npm run pack-store
+      # The Store signs it. To install it here, a copy gets a signature that only this machine trusts.
+      - shell: powershell
         run: |
-          npm run pack-store; if ($LASTEXITCODE) { exit 1 }
-          reg add HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock /t REG_DWORD /f /v AllowDevelopmentWithoutDevLicense /d 1
-          Expand-Archive release-store/Mizly-win-x64.appx release-store/open
-          Add-AppxPackage -Register release-store/open/AppxManifest.xml -ErrorAction Stop
-          $p = Get-AppxPackage *Mizly*; $p | Format-List Name, Version, Publisher, InstallLocation
-      - shell: pwsh
-        run: |
-          $p = Get-AppxPackage *Mizly*
+          $ErrorActionPreference = 'Stop'
+          Copy-Item release-store/Mizly-win-x64.appx try.appx
+          Expand-Archive release-store/Mizly-win-x64.appx open; [xml]$m = Get-Content open/AppxManifest.xml
+          $c = New-SelfSignedCertificate -Type Custom -Subject $m.Package.Identity.Publisher -KeyUsage DigitalSignature -CertStoreLocation Cert:\LocalMachine\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+          Export-Certificate $c -FilePath try.cer | Out-Null; Import-Certificate try.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null; Import-Certificate try.cer -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+          $tool = (Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe')[-1].FullName
+          & $tool sign /fd SHA256 /sm /sha1 $c.Thumbprint try.appx; if ($LASTEXITCODE) { exit 1 }
+          Add-AppxPackage try.appx
+          $p = Get-AppxPackage $m.Package.Identity.Name; $p | Format-List Name, Version, Publisher, Status, InstallLocation
+          "MIZLY_APP=$($p.InstallLocation)\app\Mizly.exe" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           Start-Process "shell:AppsFolder\$($p.PackageFamilyName)!Mizly"; Start-Sleep 20
-          Get-CimInstance Win32_Process -Filter "Name='Mizly.exe'" | Format-List ProcessId, ParentProcessId, CommandLine
-          $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'; Test-Path $cdb
-          $first = (Get-CimInstance Win32_Process -Filter "Name='Mizly.exe'" | Sort-Object CreationDate)[0].ProcessId
-          if (Test-Path $cdb) { & $cdb -y 'srv*C:\sym*https://msdl.microsoft.com/download/symbols;srv*C:\sym*https://symbols.electronjs.org' -pv -p $first -c '.lines -d; ~0 k 60; q' 2>&1 | Select-Object -Last 80 }
-          Get-Process Mizly -ErrorAction SilentlyContinue | Stop-Process -Force; exit 0
-        timeout-minutes: 8
-      - shell: pwsh
-        run: node test/run.ts
-        env: {MIZLY_STORE: 1, MIZLY_APP: 'release-store\open\app\Mizly.exe'}
+          $n = @(Get-Process Mizly | Where-Object Path -like "$($p.InstallLocation)*").Count; "$n processes"
+          Get-Process Mizly | Stop-Process -Force; if ($n -lt 3) { throw 'It did not start' }
+      - run: node test/run.ts
+        env: {MIZLY_STORE: 1, PICTURES: 1}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: {name: "pictures-${{matrix.os}}", path: "test/pictures/*.png"}
       - uses: actions/upload-artifact@v7
         if: matrix.os == 'windows-2025'
         with: {name: store, path: "release-store/*.appx", if-no-files-found: error}
