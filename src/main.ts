@@ -1,5 +1,6 @@
 // Binjy in a window of its own. Apart from asking for its address, everything on screen is Binjy's own page.
-import {app, BaseWindow, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, screen, session, shell, type MenuItemConstructorOptions, type Rectangle} from "electron"
+import {app, BaseWindow, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, safeStorage, screen, session, shell, type MenuItemConstructorOptions, type Rectangle} from "electron"
+import {randomBytes} from "node:crypto"
 import {existsSync, readFileSync, writeFileSync} from "node:fs"
 import {join} from "node:path"
 import {pathToFileURL} from "node:url"
@@ -8,6 +9,7 @@ import {Mpv} from "./mpv.ts"
 import {hdrOf, type Hdr} from "./hdr.ts"
 import {rateFor, speedOf} from "./rate.ts"
 import {carry, heard, home, near, who} from "./near.ts"
+import {startBinjy, stopBinjy} from "./server.ts"
 import {fits, SETTINGS, valuesOf, type Values} from "./settings.ts"
 import {updates, type Updates} from "./update.ts"
 
@@ -16,7 +18,7 @@ const ASK = pathToFileURL(join(app.getAppPath(), "page/address.html")).href
 const MAC = process.platform === "darwin"
 
 // ---------- what is remembered
-type Kept = {server?: string, bounds?: Rectangle, full?: boolean, hdr?: "ours", player?: Values}
+type Kept = {server?: string, lock?: string, bounds?: Rectangle, full?: boolean, hdr?: "ours", player?: Values}
 const file = join(app.getPath("userData"), "binjy.json")
 let kept: Kept = {}
 try { kept = JSON.parse(readFileSync(file, "utf8")) ?? {} } catch {}
@@ -26,11 +28,21 @@ const keep = (more: Kept) => { kept = {...kept, ...more}; try { writeFileSync(fi
 // Elsewhere there's one window, and the page plays the video itself.
 const PLAYER = process.env.BINJY_MPV ?? join(process.resourcesPath, "mpv/mpv.exe"), LAYERS = (process.platform === "win32" || !!process.env.BINJY_MPV) && existsSync(PLAYER)
 const SHADERS = ["../shaders", "shaders"].map(at => join(app.getAppPath(), at)).find(f => existsSync(join(f, "grain.glsl"))) ?? ""   // next to the packed app, or in this folder
+// With Binjy itself next to it, the app needs no server anywhere: it runs that, and shows its page.
+const BINJY = process.env.BINJY_SERVER ?? join(process.resourcesPath, "server", process.platform === "win32" ? "binjy.exe" : "binjy"), ALONE = existsSync(BINJY)
 let win: BrowserWindow | null = null, host: BaseWindow | null = null, mpv: Mpv | null = null, news: Updates | null = null
-let server = addressOf(kept.server) ?? USUAL, pace = () => {}
+let server = addressOf(kept.server) ?? USUAL, door = "", pace = () => {}
 
 // ---------- going somewhere
-const open = (to = server) => { server = to; win?.loadURL(to + "/").catch(() => {}) }   // did-fail-load below says what went wrong
+const open = (to = server) => { server = to; if (!ALONE || door) win?.loadURL(door || to + "/").catch(() => {}) }   // did-fail-load below says what went wrong
+/** The key that locks what Binjy keeps on this computer. The system keeps that key, so only this person's account can use it. */
+function lock() {
+  if (!safeStorage.isEncryptionAvailable()) return ""   // Binjy then keeps one itself
+  try { if (kept.lock) return safeStorage.decryptString(Buffer.from(kept.lock, "base64")) } catch {}
+  const key = randomBytes(32).toString("base64")
+  keep({lock: safeStorage.encryptString(key).toString("base64")})
+  return key
+}
 /** The app's own page: asks for an address, or says that the chosen one can't be reached. */
 const ask = (about: {note?: string, typed?: string, lost?: string} = {}) => win?.loadURL(`${ASK}?${new URLSearchParams({usual: USUAL.slice(8), server, ...about})}`).catch(() => {})
 async function connect(typed: string) {
@@ -81,6 +93,7 @@ function show() {
   })
   page.setWindowOpenHandler(({url}) => { outside(url); return {action: "deny"} })
   page.on("did-fail-load", (_, code, why, url, main) => {
+    if (main && ALONE && code !== -3 && addressOf(url) === server) return void setTimeout(open, 1000)   // it is just starting again
     if (main && code !== -3 && !url.startsWith("file:")) ask({lost: /CERT/.test(why) ? "This computer doesn't trust its security certificate." : "Check that it's running and that this computer is connected."})
   })
   page.on("render-process-gone", () => open())
@@ -159,7 +172,7 @@ function menu() {
   const view: MenuItemConstructorOptions[] = [
     {label: "Back", accelerator: MAC ? "Cmd+[" : "Alt+Left", click: goBack},
     {label: "Reload", accelerator: "CmdOrCtrl+R", click: () => open()},
-    {label: "Change address…", click: () => ask()}, {type: "separator"},
+    ...(ALONE ? [] : [{label: "Change address…", click: () => ask()}]), {type: "separator"},
     {role: "resetZoom"}, {role: "zoomIn"}, {role: "zoomOut"}, {type: "separator"}, {role: "togglefullscreen"}, {role: "toggleDevTools"}]
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(MAC ? [{role: "appMenu"} as const] : [{label: "File", submenu: [{role: "quit"} as const]}]), {role: "editMenu"}, {label: "View", submenu: view}, {role: "windowMenu"}]))
@@ -170,7 +183,7 @@ if (!app.requestSingleInstanceLock()) app.quit()
 else {
   app.on("second-instance", () => { if (host?.isMinimized()) host.restore(); host?.focus() })
   // Sites see an ordinary Chrome. The last part lets Binjy's own page know where it is.
-  app.userAgentFallback = app.userAgentFallback.replace(/ (?:binjy-desktop|Binjy|Electron)\/\S+/gi, "") + ` BinjyDesktop/${app.getVersion()}`
+  app.userAgentFallback = app.userAgentFallback.replace(/ (?:binjy[\w-]*|Electron)\/\S+/gi, "") + ` BinjyDesktop/${app.getVersion()}`
   app.whenReady().then(() => {
     nativeTheme.themeSource = "dark"
     // A page may copy an invite link, fill the screen and keep it awake. Nothing here needs a camera, a microphone or a place.
@@ -179,8 +192,10 @@ else {
     session.defaultSession.setPermissionCheckHandler((_, what) => fine.includes(what))
     news = updates(u => { if (win && !win.isDestroyed()) win.webContents.send("own", {name: "update", data: u}) })
     menu(); show()
+    if (ALONE) startBinjy(BINJY, join(app.getPath("userData"), "binjy"), lock(), at => { door = at; open(addressOf(at)!) },
+      why => { dialog.showErrorBox("Binjy couldn't start", why); app.quit() })
   }).catch(e => { dialog.showErrorBox("Binjy couldn't start", String(e)); app.quit() })
-  app.on("will-quit", () => mpv?.quit())
+  app.on("will-quit", () => { mpv?.quit(); stopBinjy() })
   app.on("window-all-closed", () => { if (!MAC) app.quit() })
   app.on("activate", () => { if (!win) show() })
 }

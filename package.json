@@ -17,7 +17,10 @@
     "start": "npm run build && electron .",
     "mpv": "node scripts/get-mpv.ts",
     "test": "npm run build && node test/run.ts",
-    "pack": "npm run build && electron-builder --publish never"
+    "pack": "npm run build && electron-builder --publish never",
+    "server": "node scripts/get-server.ts",
+    "test-alone": "npm run build && node test/alone.ts",
+    "pack-alone": "npm run build && electron-builder --publish never --config alone.json"
   },
   "devDependencies": {
     "@types/node": "^24.9.0",

@@ -30,6 +30,15 @@ jobs:
       - if: runner.os == 'Windows'
         run: node test/run.ts
         env: {BINJY_APP: 'release\win-unpacked\Binjy.exe'}
+      # Binjy Test: the same app with Binjy inside it, so it needs no server. It installs next to the usual one.
+      - if: runner.os == 'Linux'
+        run: npm run server && PICTURES=1 xvfb-run -a npm run test-alone
+      - if: runner.os == 'Windows'
+        shell: bash
+        run: npm run server && npm run pack-alone && PICTURES=1 BINJY_APP='release-alone/win-unpacked/Binjy Test.exe' node test/alone.ts
+      - if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
+        with: {name: alone, path: "release-alone/Binjy-*.*\nrelease-alone/latest.yml", if-no-files-found: error}
       - uses: actions/upload-artifact@v7
         with: {name: "app-${{runner.os}}", path: "release/Binjy-*.*\nrelease/latest.yml", if-no-files-found: error}
       - uses: actions/upload-artifact@v7
@@ -45,6 +54,13 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with: {pattern: "app-*", merge-multiple: true, path: files}
+      - uses: actions/download-artifact@v8
+        with: {name: alone, path: alone}
+      - run: |
+          gh release view alone >/dev/null 2>&1 || gh release create alone --prerelease --target "$GITHUB_SHA" --title "Binjy Test" --notes "Binjy without a server: it runs on your own computer and needs no account. It installs next to the usual Binjy and changes nothing about it. Windows warns about an unknown app: More info, then Run anyway."
+          [ "$(gh release download alone -p latest.yml -O - 2>/dev/null | grep ^version)" = "$(grep ^version alone/latest.yml)" ] && { echo "this version is already out"; exit 0; }
+          gh release upload alone alone/*.exe alone/*.blockmap --clobber
+          gh release upload alone alone/latest.yml --clobber
       # A version stays as it was published: once latest.yml is there it's complete, and a push with the same version changes nothing.
       - run: |
           mv files/latest.yml . && mv files/Binjy-win-x64.exe.blockmap . && rm -f files/*.blockmap && mv Binjy-win-x64.exe.blockmap files/

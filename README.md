@@ -16,6 +16,12 @@ Download the file for your computer from [Releases](https://github.com/Jakethesn
 
 The warnings appear because the app isn't signed with a paid certificate from Microsoft or Apple.
 
+## Binjy Test
+
+[Binjy Test](https://github.com/Jakethesnkae/binjy-desktop/releases/tag/alone) is the Windows app with Binjy itself inside it. It needs no server and no account: you connect Plex, Jellyfin,
+Emby or Silo, and the sign-ins stay on your computer, locked for your Windows account. It has its own name, settings and updates, and lives next to the usual app.
+Its pages update quietly from GitHub, and are used from the next start. Watch together and other screens aren't in it yet.
+
 ## Good to know
 
 - **Another Binjy:** *Settings, Change Binjy*, or *View, Change address* in the menu. On Windows and Linux, Alt shows the menu.
@@ -52,8 +58,13 @@ npm run pack   # makes the installer for this computer, in release/
 - `src/near.ts`: finds Emby, Jellyfin and Silo on the same network
 - `src/update.ts`: updates of the Windows app, from this repository's releases
 - `src/address.ts`: which addresses are accepted, and whether Binjy answers there. The same file as in the Android app
+- `src/server.ts`, `scripts/get-server.ts`, `alone.json`: Binjy Test, which runs [Binjy](https://github.com/Jakethesnkae/Binjy) by itself. `npm run server` fetches that, `npm run test-alone` tests it
 - `page/`: the screen that asks for an address
 
 Binjy's page gets no access to the computer: it runs in Chromium's sandbox, without Node, and links to other sites open in your browser.
 
 mpv comes unchanged from [its own project](https://github.com/mpv-player/mpv/releases/tag/v0.42.0) and runs as a separate program under the GPL. Its license and the address of its source code lie next to it in the app's `resources/mpv` folder.
+
+## License
+
+[MIT](LICENSE)
