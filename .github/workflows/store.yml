@@ -37,6 +37,14 @@ jobs:
           Get-Process Mizly | Stop-Process -Force; if ($n -lt 3) { throw 'It did not start' }
       - run: node test/run.ts
         env: {MIZLY_STORE: 1, PICTURES: 1}
+      - if: failure()
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Get-Process | Where-Object MainWindowTitle | Format-Table Name, MainWindowTitle
+          $r = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $b = New-Object Drawing.Bitmap $r.Width, $r.Height; [Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size)
+          $t = New-Object Drawing.Bitmap $b, 640, ([int](640 * $r.Height / $r.Width)); $m = New-Object IO.MemoryStream; $t.Save($m, 'Jpeg'); "SCREEN " + [Convert]::ToBase64String($m.ToArray())
+          $env:MIZLY_APP = 'release-store\win-unpacked\Mizly.exe'; $env:PICTURES = ''; $env:MIZLY_STORE = ''; node test/run.ts; exit 0
       - uses: actions/upload-artifact@v7
         if: always()
         with: {name: "pictures-${{matrix.os}}", path: "test/pictures/*.png"}
