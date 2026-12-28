@@ -7,7 +7,9 @@ import {join} from "node:path"
 import {mpvOf, shadersOf, type Values} from "./settings.ts"
 
 type Told = (what: {name: string, data?: unknown}) => void
-const WATCHED = ["time-pos", "duration", "demuxer-cache-time", "eof-reached", "paused-for-cache", "video-params", "video-target-params", "audio-out-params", "audio-codec-name", "hwdec-current", "estimated-vf-fps", "container-fps", "frame-drop-count", "current-tracks/video/dolby-vision-profile", "current-ao", "audio-device-list"]
+const WATCHED = ["time-pos", "duration", "demuxer-cache-time", "eof-reached", "paused-for-cache", "video-params", "video-target-params", "audio-out-params", "audio-codec-name", "hwdec-current", "estimated-vf-fps", "container-fps", "frame-drop-count", "current-tracks/video/dolby-vision-profile", "current-ao", "audio-device-list",
+  ...["video-codec", "video-bitrate", "audio-params", "audio-bitrate", "decoder-frame-drop-count", "display-fps", "avsync", "cache-speed"]]   // only for the performance overlay
+const QUICK = ["avsync", "cache-speed", "estimated-vf-fps", "video-bitrate", "audio-bitrate"]   // change with every frame, but nobody reads that fast
 
 // Electron keeps an empty layer in every window, and Windows puts mpv's window underneath it. This lifts mpv's to the top.
 const lift = process.platform !== "win32" ? () => {} : await import("koffi").then(({default: koffi}) => {
@@ -18,7 +20,7 @@ const lift = process.platform !== "win32" ? () => {} : await import("koffi").the
 })
 
 export class Mpv {
-  private run: ChildProcess | null = null; private line: Socket | null = null; private waiting: string[] = []; private kept = new Map<string, unknown>(); private subs = ""; private toldAt = 0; private playing = false; private why = ""
+  private run: ChildProcess | null = null; private line: Socket | null = null; private waiting: string[] = []; private kept = new Map<string, unknown>(); private subs = ""; private toldAt = 0; private lately = new Map<string, number>(); private playing = false; private why = ""
   private film = false; private shown = ""; private white: unknown = "auto"; private dolby = 0; private vivid = false; private filter = ""; private silent = false   // whether this film is HDR, its Dolby Vision profile, whether the screen shows HDR, and whether there are no speakers
   constructor(private program: string, private window: string, private tell: Told, private values: Values, private shaders: string, private cache: string, private agent: string, private more: string[] = []) {}
 
@@ -66,6 +68,7 @@ export class Mpv {
     else if (m.event === "playback-restart") { this.toldAt = 0; this.tell({name: "ready"}) }
     else if (m.event === "end-file" && m.reason === "error") { this.playing = false; setTimeout(() => { if (!this.playing) this.tell({name: "failed", data: this.why}) }, 150) }   // the reason can come just after
     else if (m.event === "property-change" && m.name) {
+      if (QUICK.includes(m.name)) { if (Date.now() - (this.lately.get(m.name) ?? 0) < 900) return; this.lately.set(m.name, Date.now()) }
       if (m.name === "time-pos") { if (Date.now() - this.toldAt < 200) return; this.toldAt = Date.now() }
       this.tell({name: m.name, data: m.data ?? null})
     }

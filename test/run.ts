@@ -134,6 +134,7 @@ try {
     const heard = () => page.evaluate(() => (window as any).heard)
     await page.waitForFunction(() => (window as any).heard["time-pos"] > 3, null, {timeout: 40000})
     const h = await heard(); console.log("  ", JSON.stringify(h))
+    for (const name of ["video-codec", "audio-params", "avsync", "decoder-frame-drop-count"]) if (h[name] == null) throw Error(`mpv doesn't tell the overlay its ${name}`)
     assert.equal(h["video-params"].gamma, "pq"); assert.equal(h["audio-codec-name"], "truehd")
     const film = async (where: string) => {
       let box: number[] = [], green: number[] = []
