@@ -1,4 +1,4 @@
-// Uses the real app against a small stand-in for Mizly: npm test. With PICTURES=1 it also keeps what it saw. MIZLY_APP=release/… tests the packed app.
+// Uses the real app against a small stand-in for Mizly: npm test. With PICTURES=1 it also keeps what it saw. MIZLY_APP=release/… tests the packed app, and MIZLY_STORE=1 says it's the one for the Store.
 import assert from "node:assert/strict"
 import {existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync} from "node:fs"
 import {createSocket} from "node:dgram"
@@ -275,7 +275,11 @@ try {
   writeFileSync(join(data, "mizly.json"), "not json")
   await step("starts with a broken settings file", async () => { await start(data); await heading("Can't reach https://app.mizly.org"); await app.close() })
   // The packed app finds a newer version, checks its fingerprint, installs it and starts it. The newer one here is the same installer under a higher number.
-  if (PACKED && process.platform === "win32") await step("updates itself", async () => {
+  if (process.env.MIZLY_STORE) await step("leaves updates to the Store", async () => {
+    writeFileSync(join(data, "mizly.json"), JSON.stringify({server: at(one)})); await start(data); await page.waitForURL(at(one) + "/")
+    assert.equal(await app.evaluate(() => process.windowsStore), true); assert.equal(await page.evaluate(() => (window as any).mizlyPlayer.settings.update), undefined); await app.close()
+  })
+  else if (PACKED && process.platform === "win32") await step("updates itself", async () => {
     const exe = readFileSync("release/Mizly-win-x64.exe"), yml = readFileSync("release/latest.yml", "utf8").replace(/^version: .*/m, "version: 99.0.0"); let bad = true
     const feed = await new Promise<Server>(ok => { const s = createServer((q, r) => q.url?.startsWith("/latest.yml") ? r.end(yml) : q.url?.startsWith("/Mizly-win-x64.exe") && !q.url.includes("blockmap") ? r.end(bad ? Buffer.concat([exe.subarray(0, -1), Buffer.from([1])]) : exe) : (r.statusCode = 404, r.end())).listen(0, "127.0.0.1", () => ok(s)) })
     const installed = join(process.env.LOCALAPPDATA!, "Programs/mizly-desktop/Mizly.exe"); assert.ok(!existsSync(installed), installed)

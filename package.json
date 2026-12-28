@@ -20,7 +20,8 @@
     "pack": "npm run build && electron-builder --publish never",
     "server": "node scripts/get-server.ts",
     "test-alone": "npm run build && node test/alone.ts",
-    "pack-alone": "npm run build && electron-builder --publish never --config alone.json"
+    "pack-alone": "npm run build && electron-builder --publish never --config alone.json",
+    "pack-store": "npm run build && electron-builder --publish never --config store.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.9.0",

@@ -3,4 +3,5 @@ dist/
 vendor/
 release/
 release-alone/
+release-store/
 test/pictures/

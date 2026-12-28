@@ -6,7 +6,7 @@ export type Update = {version: string, state: "same" | "looking" | "loading" | "
 export type Updates = {now: () => Update, look: () => void, install: () => void}
 
 export function updates(tell: (u: Update) => void): Updates | null {
-  if (process.platform !== "win32" || !app.isPackaged) return null
+  if (process.platform !== "win32" || !app.isPackaged || process.windowsStore) return null   // the Store brings its own updates
   const {autoUpdater: up} = updater
   let u: Update = {version: app.getVersion(), state: "same"}
   const say = (more: Partial<Update>) => { u = {...u, ...more}; tell(u) }
