@@ -1,10 +1,10 @@
 # Mizly for Windows, Mac and Linux
 
-[Mizly](https://github.com/Jakethesnkae/Binjy) in a window of its own. It opens `app.mizly.org`, where anyone can make an account. Any other Mizly works too.
+[Mizly](https://github.com/Jakethesnkae/Mizly) in a window of its own. It opens `app.mizly.org`, where anyone can make an account. Any other Mizly works too.
 
 ## Install
 
-Download the file for your computer from [Releases](https://github.com/Jakethesnkae/binjy-desktop/releases/latest):
+Download the file for your computer from [Releases](https://github.com/Jakethesnkae/mizly-desktop/releases/latest):
 
 | Computer | File | The first time |
 |---|---|---|
@@ -18,7 +18,7 @@ The warnings appear because the app isn't signed with a paid certificate from Mi
 
 ## Mizly Test
 
-[Mizly Test](https://github.com/Jakethesnkae/binjy-desktop/releases/tag/alone) is the Windows app with Mizly itself inside it. It needs no server and no account: you connect Plex, Jellyfin,
+[Mizly Test](https://github.com/Jakethesnkae/mizly-desktop/releases/tag/alone) is the Windows app with Mizly itself inside it. It needs no server and no account: you connect Plex, Jellyfin,
 Emby or Silo, and the sign-ins stay on your computer, locked for your Windows account. It has its own name, settings and updates, and lives next to the usual app.
 Its pages update quietly from GitHub, and are used from the next start. Watch together and other screens aren't in it yet.
 
@@ -58,7 +58,7 @@ npm run pack   # makes the installer for this computer, in release/
 - `src/near.ts`: finds Emby, Jellyfin and Silo on the same network
 - `src/update.ts`: updates of the Windows app, from this repository's releases
 - `src/address.ts`: which addresses are accepted, and whether Mizly answers there. The same file as in the Android app
-- `src/server.ts`, `scripts/get-server.ts`, `alone.json`: Mizly Test, which runs [Mizly](https://github.com/Jakethesnkae/Binjy) by itself. `npm run server` fetches that, `npm run test-alone` tests it
+- `src/server.ts`, `scripts/get-server.ts`, `alone.json`: Mizly Test, which runs [Mizly](https://github.com/Jakethesnkae/Mizly) by itself. `npm run server` fetches that, `npm run test-alone` tests it
 - `page/`: the screen that asks for an address
 
 Mizly's page gets no access to the computer: it runs in Chromium's sandbox, without Node, and links to other sites open in your browser.

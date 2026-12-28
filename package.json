@@ -3,7 +3,7 @@
   "productName": "Mizly",
   "version": "0.6.13",
   "description": "Mizly for Windows, Mac and Linux",
-  "homepage": "https://github.com/Jakethesnkae/binjy-desktop",
+  "homepage": "https://github.com/Jakethesnkae/mizly-desktop",
   "author": {
     "name": "Jakethesnkae",
     "email": "Jakethesnkae@users.noreply.github.com"
@@ -43,7 +43,7 @@
     "publish": {
       "provider": "github",
       "owner": "Jakethesnkae",
-      "repo": "binjy-desktop"
+      "repo": "mizly-desktop"
     },
     "npmRebuild": false,
     "electronLanguages": [

@@ -38,7 +38,7 @@ jobs:
           $new = "$env:LOCALAPPDATA\Programs\mizly-desktop"; $app = "$env:LOCALAPPDATA\Programs\binjy-desktop"; $links = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs"
           if (Test-Path "$new\Uninstall Mizly.exe") { Start-Process "$new\Uninstall Mizly.exe" "/S" -Wait; Start-Sleep 10 }
           Remove-Item "$env:APPDATA\Mizly" -Recurse -Force -ErrorAction SilentlyContinue
-          Invoke-WebRequest https://github.com/Jakethesnkae/binjy-desktop/releases/download/v0.6.11/Binjy-win-x64.exe -OutFile old.exe
+          Invoke-WebRequest https://github.com/Jakethesnkae/mizly-desktop/releases/download/v0.6.11/Binjy-win-x64.exe -OutFile old.exe
           Start-Process .\old.exe "/S" -Wait
           if (!(Test-Path "$app\Binjy.exe")) { throw "the old app isn't there" }
           $p = Start-Process "$app\Binjy.exe" -PassThru; Start-Sleep 10; Stop-Process -Name Binjy -Force; Start-Sleep 3

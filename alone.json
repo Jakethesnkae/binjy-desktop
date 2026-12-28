@@ -6,7 +6,7 @@
   "extraMetadata": {"name": "mizly-test", "productName": "Mizly Test", "version": "0.7.3"},
   "directories": {"output": "release-alone"},
   "files": ["dist", "page", "package.json"],
-  "publish": {"provider": "generic", "url": "https://github.com/Jakethesnkae/binjy-desktop/releases/download/alone/"},
+  "publish": {"provider": "generic", "url": "https://github.com/Jakethesnkae/mizly-desktop/releases/download/alone/"},
   "npmRebuild": false,
   "electronLanguages": ["en", "en-US"],
   "win": {
