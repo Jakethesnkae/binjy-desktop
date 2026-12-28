@@ -19,10 +19,6 @@ jobs:
       - run: npm ci
       - run: npm run mpv
       - run: npm run pack-store
-      # A fresh Windows 11 has its first questions, and the one of its firewall, in front of everything.
-      - if: matrix.os == 'windows-11-arm'
-        shell: powershell
-        run: Set-NetFirewallProfile -All -NotifyOnListen False; Get-Process WWAHost, CloudExperienceHost*, UserOOBEBroker, PickerHost -ErrorAction SilentlyContinue | Stop-Process -Force -PassThru | Format-Table Name
       # The Store signs it. To install it here, a copy gets a signature that only this machine trusts.
       - shell: powershell
         run: |
@@ -39,7 +35,9 @@ jobs:
           Start-Process "shell:AppsFolder\$($p.PackageFamilyName)!Mizly"; Start-Sleep 20
           $n = @(Get-Process Mizly | Where-Object Path -like "$($p.InstallLocation)*").Count; "$n processes"
           Get-Process Mizly | Stop-Process -Force; if ($n -lt 3) { throw 'It did not start' }
-      - run: node test/run.ts
+      # The Windows 11 machine is an ARM one without a graphics card, so what a film looks like there says nothing. It proves that the package installs and opens.
+      - if: matrix.os == 'windows-2025'
+        run: node test/run.ts
         env: {MIZLY_STORE: 1, PICTURES: 1}
       - uses: actions/upload-artifact@v7
         if: always()
