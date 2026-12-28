@@ -1,9 +1,9 @@
 {
   "extends": null,
-  "appId": "io.github.jakethesnkae.binjy.test",
+  "appId": "io.github.jakethesnkae.mizly.test",
   "productName": "Mizly Test",
   "artifactName": "Mizly-Test-${os}-${arch}.${ext}",
-  "extraMetadata": {"name": "binjy-test", "productName": "Mizly Test", "version": "0.7.2"},
+  "extraMetadata": {"name": "mizly-test", "productName": "Mizly Test", "version": "0.7.3"},
   "directories": {"output": "release-alone"},
   "files": ["dist", "page", "package.json"],
   "publish": {"provider": "generic", "url": "https://github.com/Jakethesnkae/binjy-desktop/releases/download/alone/"},
@@ -13,6 +13,6 @@
     "target": ["nsis"],
     "extraResources": [{"from": "vendor/mpv", "to": "mpv"}, {"from": "shaders", "to": "shaders"}, {"from": "vendor/server", "to": "server"}]
   },
-  "nsis": {"oneClick": true},
+  "nsis": {"guid": "fb424962-bb45-53f0-9ceb-92d2abbb8b4e", "oneClick": true},
   "linux": {"target": ["dir"], "extraResources": [{"from": "vendor/server", "to": "server"}]}
 }

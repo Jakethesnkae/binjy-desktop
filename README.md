@@ -1,6 +1,6 @@
 # Mizly for Windows, Mac and Linux
 
-[Mizly](https://github.com/Jakethesnkae/Binjy) in a window of its own. It opens `app.metadb.net`, where anyone can make an account. Any other Mizly works too.
+[Mizly](https://github.com/Jakethesnkae/Binjy) in a window of its own. It opens `app.mizly.org`, where anyone can make an account. Any other Mizly works too.
 
 ## Install
 

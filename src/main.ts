@@ -1,37 +1,42 @@
 // Mizly in a window of its own. Apart from asking for its address, everything on screen is Mizly's own page.
 import {app, BaseWindow, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, safeStorage, screen, session, shell, type MenuItemConstructorOptions, type Rectangle} from "electron"
 import {randomBytes} from "node:crypto"
-import {existsSync, readFileSync, writeFileSync} from "node:fs"
+import {existsSync, readFileSync, renameSync, rmSync, writeFileSync} from "node:fs"
 import {join} from "node:path"
 import {pathToFileURL} from "node:url"
-import {addressOf, findBinjy} from "./address.ts"
+import {addressOf, findMizly} from "./address.ts"
 import {Mpv} from "./mpv.ts"
 import {hdrOf, type Hdr} from "./hdr.ts"
 import {rateFor, speedOf} from "./rate.ts"
 import {carry, heard, home, near, who} from "./near.ts"
-import {startBinjy, stopBinjy} from "./server.ts"
+import {startMizly, stopMizly} from "./server.ts"
 import {fits, SETTINGS, valuesOf, type Values} from "./settings.ts"
 import {updates, type Updates} from "./update.ts"
 
-const USUAL = "https://app.metadb.net"   // what the app opens, until someone changes it to a Mizly of their own
+const USUAL = "https://app.mizly.org"   // what the app opens, until someone changes it to a Mizly of their own
 const ASK = pathToFileURL(join(app.getAppPath(), "page/address.html")).href
 const MAC = process.platform === "darwin"
 
 // ---------- what is remembered
-// What was kept when the app was called Binjy stays where it is.
-if (!app.commandLine.hasSwitch("user-data-dir")) app.setPath("userData", join(app.getPath("appData"), app.getName().replace("Mizly", "Binjy")))
+// Until December 28, 2026 the app was called Binjy. What it kept moves over once. If something still holds on to it, it's used where it is until the next start.
+const now = app.getPath("userData"), before = join(app.getPath("appData"), app.getName().replace("Mizly", "Binjy"))
+if (!app.commandLine.hasSwitch("user-data-dir") && existsSync(before) && !existsSync(join(now, "mizly.json"))) {
+  try { rmSync(now, {recursive: true, force: true}); renameSync(before, now) } catch { app.setPath("userData", before) }
+}
+for (const [was, is] of [["binjy.json", "mizly.json"], ["binjy", "mizly"]].map(p => p.map(n => join(app.getPath("userData"), n)))) if (existsSync(was!) && !existsSync(is!)) renameSync(was!, is!)
 type Kept = {server?: string, lock?: string, bounds?: Rectangle, full?: boolean, hdr?: "ours", player?: Values}
-const file = join(app.getPath("userData"), "binjy.json")
+const file = join(app.getPath("userData"), "mizly.json")
 let kept: Kept = {}
 try { kept = JSON.parse(readFileSync(file, "utf8")) ?? {} } catch {}
+if (kept.server === "https://app.metadb.net") delete kept.server   // the usual one is somewhere else now
 const keep = (more: Kept) => { kept = {...kept, ...more}; try { writeFileSync(file, JSON.stringify(kept)) } catch {} }
 
 // On Windows, mpv plays the video. It draws into the window with the frame (host), and the page lies on top of that in a see-through one (win).
 // Elsewhere there's one window, and the page plays the video itself.
-const PLAYER = process.env.BINJY_MPV ?? join(process.resourcesPath, "mpv/mpv.exe"), LAYERS = (process.platform === "win32" || !!process.env.BINJY_MPV) && existsSync(PLAYER)
+const PLAYER = process.env.MIZLY_MPV ?? join(process.resourcesPath, "mpv/mpv.exe"), LAYERS = (process.platform === "win32" || !!process.env.MIZLY_MPV) && existsSync(PLAYER)
 const SHADERS = ["../shaders", "shaders"].map(at => join(app.getAppPath(), at)).find(f => existsSync(join(f, "grain.glsl"))) ?? ""   // next to the packed app, or in this folder
 // With Mizly itself next to it, the app needs no server anywhere: it runs that, and shows its page.
-const BINJY = process.env.BINJY_SERVER ?? join(process.resourcesPath, "server", process.platform === "win32" ? "binjy.exe" : "binjy"), ALONE = existsSync(BINJY)
+const MIZLY = process.env.MIZLY_SERVER ?? join(process.resourcesPath, "server", process.platform === "win32" ? "mizly.exe" : "mizly"), ALONE = existsSync(MIZLY)
 let win: BrowserWindow | null = null, host: BaseWindow | null = null, mpv: Mpv | null = null, news: Updates | null = null
 let server = addressOf(kept.server) ?? USUAL, door = "", pace = () => {}
 
@@ -51,7 +56,7 @@ async function connect(typed: string) {
   const to = addressOf(typed || USUAL)
   if (!to) return ask({typed, note: "Enter an address like watch.example.com or 192.168.1.20:8000."})
   try {
-    const found = await findBinjy(to)
+    const found = await findMizly(to)
     if (!found) return ask({typed, note: `${to} answers, but it isn't a Mizly.`})
     keep({server: found}); open(found)
   } catch { ask({typed, note: `No answer from ${to}. Check the address and that Mizly is running.`}) }
@@ -83,12 +88,12 @@ function show() {
   const page = win.webContents
   page.on("will-navigate", e => {
     const at = page.getURL(), own = at.startsWith(ASK)
-    if (own && e.url.startsWith("binjy:")) {
+    if (own && e.url.startsWith("mizly:")) {
       e.preventDefault()
-      const [, what, typed = ""] = e.url.match(/^binjy:(\w+)\??(.*)$/) ?? []
+      const [, what, typed = ""] = e.url.match(/^mizly:(\w+)\??(.*)$/) ?? []
       return void (what === "open" ? connect(decodeURIComponent(typed)) : what === "again" ? open() : what === "ask" && ask())
     }
-    if (e.url === "binjy:servers" && addressOf(at) === server) { e.preventDefault(); return ask() }
+    if (e.url === "mizly:servers" && addressOf(at) === server) { e.preventDefault(); return ask() }
     // Connecting Plex goes through its own site and comes back. Everything else belongs in the browser.
     if (addressOf(e.url) === server || plex(e.url) || plex(at)) return
     e.preventDefault(); outside(e.url)
@@ -139,7 +144,7 @@ function layers(host: BaseWindow, win: BrowserWindow) {
   }
   pace = () => { clearTimeout(later); later = setTimeout(() => { turn = turn.then(follow).catch(() => {}) }, full() && !fps ? 5000 : 0) }
   for (const e of ["enter-full-screen", "leave-full-screen"] as const) host.on(e as "resize", () => pace())
-  mpv = new Mpv(PLAYER, id, what => { tell(what); if (what.name === "container-fps") { fps = Number(what.data) || 0; pace() } if (what.name === "video-params" && what.data) { bright = /pq|hlg/.test((what.data as {gamma?: string}).gamma ?? ""); pace() } }, valuesOf(kept.player), SHADERS, join(app.getPath("userData"), "mpv"), app.userAgentFallback, process.env.BINJY_MPV_MORE?.split(" "))
+  mpv = new Mpv(PLAYER, id, what => { tell(what); if (what.name === "container-fps") { fps = Number(what.data) || 0; pace() } if (what.name === "video-params" && what.data) { bright = /pq|hlg/.test((what.data as {gamma?: string}).gamma ?? ""); pace() } }, valuesOf(kept.player), SHADERS, join(app.getPath("userData"), "mpv"), app.userAgentFallback, process.env.MIZLY_MPV_MORE?.split(" "))
   win.webContents.on("did-start-navigation", e => { if (e.isMainFrame && !e.isSameDocument) mpv?.stop() })
   fit()
 }
@@ -185,7 +190,7 @@ if (!app.requestSingleInstanceLock()) app.quit()
 else {
   app.on("second-instance", () => { if (host?.isMinimized()) host.restore(); host?.focus() })
   // Sites see an ordinary Chrome. The last part lets Mizly's own page know where it is.
-  app.userAgentFallback = app.userAgentFallback.replace(/ (?:binjy[\w-]*|Electron)\/\S+/gi, "") + ` BinjyDesktop/${app.getVersion()}`
+  app.userAgentFallback = app.userAgentFallback.replace(/ (?:mizly[\w-]*|Electron)\/\S+/gi, "") + ` MizlyDesktop/${app.getVersion()}`
   app.whenReady().then(() => {
     nativeTheme.themeSource = "dark"
     // A page may copy an invite link, fill the screen and keep it awake. Nothing here needs a camera, a microphone or a place.
@@ -194,10 +199,10 @@ else {
     session.defaultSession.setPermissionCheckHandler((_, what) => fine.includes(what))
     news = updates(u => { if (win && !win.isDestroyed()) win.webContents.send("own", {name: "update", data: u}) })
     menu(); show()
-    if (ALONE) startBinjy(BINJY, join(app.getPath("userData"), "binjy"), lock(), at => { door = at; open(addressOf(at)!) },
+    if (ALONE) startMizly(MIZLY, join(app.getPath("userData"), "mizly"), lock(), at => { door = at; open(addressOf(at)!) },
       why => { dialog.showErrorBox("Mizly couldn't start", why); app.quit() })
   }).catch(e => { dialog.showErrorBox("Mizly couldn't start", String(e)); app.quit() })
-  app.on("will-quit", () => { mpv?.quit(); stopBinjy() })
+  app.on("will-quit", () => { mpv?.quit(); stopMizly() })
   app.on("window-all-closed", () => { if (!MAC) app.quit() })
   app.on("activate", () => { if (!win) show() })
 }

@@ -1,4 +1,4 @@
-// The app with Mizly inside it, against a small stand-in for Jellyfin: npm run test-alone. BINJY_APP=release-alone/… tests the packed app.
+// The app with Mizly inside it, against a small stand-in for Jellyfin: npm run test-alone. MIZLY_APP=release-alone/… tests the packed app.
 import assert from "node:assert/strict"
 import {mkdirSync, mkdtempSync, readFileSync, readdirSync} from "node:fs"
 import {createServer} from "node:http"
@@ -24,9 +24,9 @@ const jellyfin = createServer((q, r) => {
 }).listen(0, "127.0.0.1")
 await new Promise(ok => jellyfin.once("listening", ok))
 
-const PACKED = process.env.BINJY_APP && resolve(process.env.BINJY_APP), data = mkdtempSync(join(tmpdir(), "binjy-alone-"))
-if (!PACKED) process.env.BINJY_SERVER ??= resolve("vendor/server", WINDOWS ? "binjy.exe" : "binjy")
-process.env.BINJY_PAGES = `http://127.0.0.1:${(jellyfin.address() as AddressInfo).port}/pages.zip`; process.env.BINJY_MPV_MORE ??= "--ao=null"
+const PACKED = process.env.MIZLY_APP && resolve(process.env.MIZLY_APP), data = mkdtempSync(join(tmpdir(), "mizly-alone-"))
+if (!PACKED) process.env.MIZLY_SERVER ??= resolve("vendor/server", WINDOWS ? "mizly.exe" : "mizly")
+process.env.MIZLY_PAGES = `http://127.0.0.1:${(jellyfin.address() as AddressInfo).port}/pages.zip`; process.env.MIZLY_MPV_MORE ??= "--ao=null"
 let app: ElectronApplication, page: Page
 const start = async () => {
   app = await _electron.launch({executablePath: PACKED, args: [...(PACKED ? [] : ["."]), "--user-data-dir=" + data, "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1", ...(process.env.CI && process.platform === "linux" || process.getuid?.() === 0 ? ["--no-sandbox"] : [])]})
@@ -51,7 +51,7 @@ try {
   })
   const at = new URL(page.url()).origin
   await step("lets nobody else in", async () => assert.equal((await fetch(at + "/api/home")).status, 401))
-  await step("keeps the sign-in locked", async () => { for (const f of readdirSync(join(data, "binjy"))) assert.ok(!readFileSync(join(data, "binjy", f)).includes("secret-token"), f) })
+  await step("keeps the sign-in locked", async () => { for (const f of readdirSync(join(data, "mizly"))) assert.ok(!readFileSync(join(data, "mizly", f)).includes("secret-token"), f) })
   await step("ends with the app", async () => { await app.close(); await until("ended", async () => !await answers(at)) })
   await step("remembers everything the next time", async () => { await start(); await poster() })
   await step("comes back if Mizly itself is cut off", async () => {
@@ -60,4 +60,4 @@ try {
     await poster()
   })
   await step("asks for newer pages by itself", () => until("asked", () => asked.includes("/pages.zip")))
-} catch (e) { await shot("failed"); console.log("why", await page!.evaluate("[!!window.binjyPlayer, own, video.error?.message, logs.slice(-6)]").catch(String)); console.log(await page!.evaluate(() => document.body.innerText).catch(() => "")); throw e } finally { await app!?.close().catch(() => {}); jellyfin.close(); jellyfin.closeAllConnections() }
+} catch (e) { await shot("failed"); console.log("why", await page!.evaluate("[!!window.mizlyPlayer, own, video.error?.message, logs.slice(-6)]").catch(String)); console.log(await page!.evaluate(() => document.body.innerText).catch(() => "")); throw e } finally { await app!?.close().catch(() => {}); jellyfin.close(); jellyfin.closeAllConnections() }

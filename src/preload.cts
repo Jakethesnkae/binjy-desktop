@@ -2,7 +2,7 @@
 import {contextBridge, ipcRenderer} from "electron"
 
 const settings = ipcRenderer.sendSync("own-settings")   // null for any page that isn't Mizly's
-if (settings) contextBridge.exposeInMainWorld("binjyPlayer", {
+if (settings) contextBridge.exposeInMainWorld("mizlyPlayer", {
   settings,
   load: (o: unknown) => ipcRenderer.send("own", "load", o), stop: () => ipcRenderer.send("own", "stop"),
   set: (name: string, value: unknown) => ipcRenderer.send("own", "set", {name, value}),

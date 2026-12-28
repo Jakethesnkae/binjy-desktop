@@ -26,7 +26,7 @@ export class Mpv {
 
   private start() {
     if (this.run) return
-    const pipe = process.platform === "win32" ? `\\\\.\\pipe\\binjy-${randomUUID()}` : join(tmpdir(), `binjy-${randomUUID()}`)
+    const pipe = process.platform === "win32" ? `\\\\.\\pipe\\mizly-${randomUUID()}` : join(tmpdir(), `mizly-${randomUUID()}`)
     // Nothing from the person's own mpv, no scripts, no keys or pictures of its own, and playlists can't lead to files on this computer.
     const run = this.run = spawn(this.program, ["--no-config", "--load-scripts=no", "--ytdl=no", "--osc=no", "--osd-level=0", "--input-default-bindings=no", "--input-vo-keyboard=no", "--input-cursor=no", "--cursor-autohide=no", "--no-terminal",
       "--load-unsafe-playlists=no", "--audio-display=no", "--idle=yes", "--force-window=yes", "--keep-open=yes", "--vo=gpu-next", "--cache=yes", "--demuxer-max-bytes=400MiB", "--demuxer-max-back-bytes=150MiB", "--network-timeout=20",

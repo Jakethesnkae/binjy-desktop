@@ -11,7 +11,7 @@ export function updates(tell: (u: Update) => void): Updates | null {
   let u: Update = {version: app.getVersion(), state: "same"}
   const say = (more: Partial<Update>) => { u = {...u, ...more}; tell(u) }
   up.logger = null
-  if (process.env.BINJY_UPDATES) up.setFeedURL({provider: "generic", url: process.env.BINJY_UPDATES})   // for tests
+  if (process.env.MIZLY_UPDATES) up.setFeedURL({provider: "generic", url: process.env.MIZLY_UPDATES})   // for tests
   up.on("checking-for-update", () => say({state: "looking"}))
   up.on("update-not-available", () => say({state: "same"}))
   up.on("update-available", i => say({state: "loading", next: i.version, percent: 0}))
@@ -19,6 +19,6 @@ export function updates(tell: (u: Update) => void): Updates | null {
   up.on("update-downloaded", i => say({state: "ready", next: i.version}))
   up.on("error", () => say({state: "failed"}))   // no internet, or GitHub is busy: the next look finds it
   const look = () => { if (u.state === "same" || u.state === "failed") up.checkForUpdates().catch(() => {}) }
-  setTimeout(look, process.env.BINJY_UPDATES ? 0 : 10000); setInterval(look, 6 * 3600000)
+  setTimeout(look, process.env.MIZLY_UPDATES ? 0 : 10000); setInterval(look, 6 * 3600000)
   return {now: () => u, look, install: () => { if (u.state === "ready") up.quitAndInstall(true, true) }}
 }

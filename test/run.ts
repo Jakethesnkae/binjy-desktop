@@ -1,4 +1,4 @@
-// Uses the real app against a small stand-in for Mizly: npm test. With PICTURES=1 it also keeps what it saw. BINJY_APP=release/… tests the packed app.
+// Uses the real app against a small stand-in for Mizly: npm test. With PICTURES=1 it also keeps what it saw. MIZLY_APP=release/… tests the packed app.
 import assert from "node:assert/strict"
 import {existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync} from "node:fs"
 import {createSocket} from "node:dgram"
@@ -12,24 +12,24 @@ import {hdrOf} from "../src/hdr.ts"
 import {rateFor, speedOf} from "../src/rate.ts"
 import {mpvOf, SETTINGS, shadersOf, valuesOf} from "../src/settings.ts"
 
-const listen = (binjy: boolean, port = 0) => new Promise<Server>(ok => {
+const listen = (mizly: boolean, port = 0) => new Promise<Server>(ok => {
   const s = createServer((q, r) => {
-    if (q.url === "/api/auth/options") { r.setHeader("Content-Type", "application/json"); return r.end(binjy ? `{"setup":false}` : "{}") }
-    if (q.url === "/missing" || q.url?.endsWith(".mkv") && !/Chrome.*BinjyDesktop/.test(q.headers["user-agent"] ?? "")) { r.statusCode = 403; return r.end() }
+    if (q.url === "/api/auth/options") { r.setHeader("Content-Type", "application/json"); return r.end(mizly ? `{"setup":false}` : "{}") }
+    if (q.url === "/missing" || q.url?.endsWith(".mkv") && !/Chrome.*MizlyDesktop/.test(q.headers["user-agent"] ?? "")) { r.statusCode = 403; return r.end() }
     if (/^\/(film|dolby-vision|dolby-vision-8|colors|teal|window|grain|scenes|sdr)\.mkv$/.test(q.url ?? "")) {
       const film = readFileSync("test" + q.url), [, from] = q.headers.range?.match(/bytes=(\d+)-/) ?? []
       r.writeHead(from ? 206 : 200, {"Content-Type": "video/x-matroska", "Accept-Ranges": "bytes", "Content-Length": film.length - Number(from ?? 0), ...(from && {"Content-Range": `bytes ${from}-${film.length - 1}/${film.length}`})})
       return r.end(film.subarray(Number(from ?? 0)))
     }
     r.setHeader("Content-Type", "text/html")
-    r.end(`<title>Mizly</title><h1>Hello from Mizly</h1><a id="out" href="https://example.com/x">out</a><a id="new" target="_blank" href="https://example.com/new">new</a><a id="own" href="/own">own</a><a id="servers" href="binjy:servers">Change Mizly</a><a id="bad" href="file:///etc/passwd">file</a>`)
+    r.end(`<title>Mizly</title><h1>Hello from Mizly</h1><a id="out" href="https://example.com/x">out</a><a id="new" target="_blank" href="https://example.com/new">new</a><a id="own" href="/own">own</a><a id="servers" href="mizly:servers">Change Mizly</a><a id="bad" href="file:///etc/passwd">file</a>`)
   }).listen(port, "127.0.0.1", () => ok(s))
 })
 const at = (s: Server) => "http://127.0.0.1:" + (s.address() as AddressInfo).port
 const pictures = process.env.PICTURES ? "test/pictures" : ""
 if (pictures) mkdirSync(pictures, {recursive: true})
 
-const PACKED = process.env.BINJY_APP && resolve(process.env.BINJY_APP)
+const PACKED = process.env.MIZLY_APP && resolve(process.env.MIZLY_APP)
 let app: ElectronApplication, page: Page
 async function start(data: string) {
   // No name on the internet leads anywhere here, so the test never touches the real Mizly.
@@ -43,11 +43,11 @@ const heading = (text: string) => page.waitForFunction(t => document.querySelect
 const shot = async (name: string) => { if (pictures) await page.screenshot({path: `${pictures}/${process.platform}-${name}.png`}).catch(() => {}) }   // some build machines can't
 const step = async (what: string, run: () => Promise<unknown>) => { await run(); console.log("ok", what) }
 
-// On Windows the app brings mpv. Elsewhere BINJY_MPV can point to one, to test the same thing.
-const OWN = process.env.BINJY_MPV ??= process.platform === "win32" && (PACKED || existsSync("vendor/mpv/mpv.exe")) ? PACKED ? join(PACKED, "../resources/mpv/mpv.exe") : join(process.cwd(), "vendor/mpv/mpv.exe") : ""
-if (!OWN || PACKED && process.platform === "win32") delete process.env.BINJY_MPV   // the packed app has to find its own
-const LOG = join(mkdtempSync(join(tmpdir(), "binjy-log-")), "mpv.log")
-if (OWN) process.env.BINJY_MPV_MORE = (process.env.BINJY_MPV_MORE ?? "--ao=null") + " --log-file=" + LOG   // build machines have no sound card
+// On Windows the app brings mpv. Elsewhere MIZLY_MPV can point to one, to test the same thing.
+const OWN = process.env.MIZLY_MPV ??= process.platform === "win32" && (PACKED || existsSync("vendor/mpv/mpv.exe")) ? PACKED ? join(PACKED, "../resources/mpv/mpv.exe") : join(process.cwd(), "vendor/mpv/mpv.exe") : ""
+if (!OWN || PACKED && process.platform === "win32") delete process.env.MIZLY_MPV   // the packed app has to find its own
+const LOG = join(mkdtempSync(join(tmpdir(), "mizly-log-")), "mpv.log")
+if (OWN) process.env.MIZLY_MPV_MORE = (process.env.MIZLY_MPV_MORE ?? "--ao=null") + " --log-file=" + LOG   // build machines have no sound card
 /** What is really on the screen, at a place in the window from 0 to 1: how much red, green and blue. */
 const seen = (x: number, y: number) => app.evaluate(async ({desktopCapturer, screen, BaseWindow}, [x, y]) => {
   const {size, scaleFactor: k} = screen.getPrimaryDisplay(), b = BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.getContentBounds()
@@ -91,10 +91,10 @@ const rough = (x: number, y: number) => app.evaluate(async ({desktopCapturer, sc
   const mean = v.reduce((a, b) => a + b) / v.length; return Math.sqrt(v.reduce((a, b) => a + (b - mean) ** 2, 0) / v.length)
 }, [x, y])
 
-const data = mkdtempSync(join(tmpdir(), "binjy-")), one = await listen(true), two = await listen(true), other = await listen(false)
+const data = mkdtempSync(join(tmpdir(), "mizly-")), one = await listen(true), two = await listen(true), other = await listen(false)
 try {
   await start(data)
-  await step("opens app.metadb.net, and says so when it can't", async () => { await heading("Can't reach https://app.metadb.net"); await shot("lost") })
+  await step("opens app.mizly.org, and says so when it can't", async () => { await heading("Can't reach https://app.mizly.org"); await shot("lost") })
   await step("asks for another address", async () => {
     await press("#change"); await heading("Where is your Mizly?"); await shot("address")
     for (const [typed, answer] of [["not an address", /Enter an address/], [at(other), /isn't a Mizly/], ["127.0.0.1:1", /No answer/]] as const) {
@@ -106,7 +106,7 @@ try {
   })
   await step("the page knows it's in the app, and other sites see a Chrome", async () => {
     const agent = await page.evaluate(() => navigator.userAgent)
-    assert.match(agent, / Chrome\/\d+\S* Safari\/\S+ BinjyDesktop\/\d+\.\d+\.\d+$/); assert.doesNotMatch(agent, /Electron/)
+    assert.match(agent, / Chrome\/\d+\S* Safari\/\S+ MizlyDesktop\/\d+\.\d+\.\d+$/); assert.doesNotMatch(agent, /Electron/)
   })
   await step("links to other sites open in the browser", async () => {
     for (const id of ["#out", "#new", "#bad"]) { await press(id); await page.waitForTimeout(300) } await page.waitForTimeout(500)
@@ -128,8 +128,8 @@ try {
       document.documentElement.innerHTML = `<body style="margin:0"><div id="box" style="position:fixed;left:0;top:0;width:25%;height:25%;background:#fff"></div></body>`
       const w = window as any
       w.heard = {}; w.events = []
-      w.binjyPlayer.on((h: any) => { if (h.name === "failed") w.why = h.data; if ("data" in h && h.name !== "failed") w.heard[h.name] = h.data; else w.events.push(h.name) })
-      w.binjyPlayer.set("volume", .5); w.binjyPlayer.set("pause", false); w.binjyPlayer.load({url: url + "/film.mkv", start: 2, pick: {audio: 2, sub: 0}})
+      w.mizlyPlayer.on((h: any) => { if (h.name === "failed") w.why = h.data; if ("data" in h && h.name !== "failed") w.heard[h.name] = h.data; else w.events.push(h.name) })
+      w.mizlyPlayer.set("volume", .5); w.mizlyPlayer.set("pause", false); w.mizlyPlayer.load({url: url + "/film.mkv", start: 2, pick: {audio: 2, sub: 0}})
     }, at(one))
     const heard = () => page.evaluate(() => (window as any).heard)
     await page.waitForFunction(() => (window as any).heard["time-pos"] > 3, null, {timeout: 40000})
@@ -145,23 +145,23 @@ try {
     await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setBounds({x: 30, y: 40, width: 800, height: 600})); await film("after resizing")
     await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setFullScreen(true)); await film("full screen")
     await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setFullScreen(false))
-    await page.evaluate(() => (window as any).binjyPlayer.set("time", 15)); await page.waitForFunction(() => (window as any).heard["time-pos"] >= 15 && (window as any).events.length === 3)
-    await page.evaluate(() => { const p = (window as any).binjyPlayer; p.set("pause", true); p.load({url: "file:///etc/passwd", start: 0}); p.load({url: location.origin + "/missing", start: 0}) })
+    await page.evaluate(() => (window as any).mizlyPlayer.set("time", 15)); await page.waitForFunction(() => (window as any).heard["time-pos"] >= 15 && (window as any).events.length === 3)
+    await page.evaluate(() => { const p = (window as any).mizlyPlayer; p.set("pause", true); p.load({url: "file:///etc/passwd", start: 0}); p.load({url: location.origin + "/missing", start: 0}) })
     await page.waitForFunction(() => (window as any).events.at(-1) === "failed")
     assert.deepEqual(await page.evaluate(() => (window as any).events), ["loaded", "ready", "ready", "failed"])
     const why = await page.evaluate(() => (window as any).why); console.log("  ", why); assert.match(why, /403/, why + "\n" + readFileSync(LOG, "utf8").split("\n").filter(l => /missing|HTTP|403|Failed/i.test(l)).slice(-12).join("\n")); assert.doesNotMatch(why, /\/\/|127\.0/)
   })
   // Without its Dolby part, this film would be brown. The filter only works on a film smaller than the screen, so it's tried in full screen.
-  if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("shows Dolby Vision in its own colors, also with a sharper picture", async () => {
+  if (OWN && !process.env.MIZLY_MPV_MORE!.includes("--vo=x11")) await step("shows Dolby Vision in its own colors, also with a sharper picture", async () => {
     const green = async (how: string) => {
       let c: number[] = []; const since = Date.now()
       for (let n = 0; n < 80; n++) { c = await seen(.6, .6); if (c[1] > 90 && c[1] > c[0] * 2 && c[1] > c[2] * 2) return console.log("  ", how, c, Date.now() - since, "ms"); await page.waitForTimeout(100) }
       throw Error(`${how}: the film should be green, but it is ${c}`)
     }
-    const load = () => page.evaluate(() => { const p = (window as any).binjyPlayer; p.set("pause", false); p.load({url: location.origin + "/dolby-vision.mkv", start: 0}) })
-    const change = (name: string, value: unknown) => page.evaluate(([n, v]) => (window as any).binjyPlayer.change(n, v), [name, value] as const)
+    const load = () => page.evaluate(() => { const p = (window as any).mizlyPlayer; p.set("pause", false); p.load({url: location.origin + "/dolby-vision.mkv", start: 0}) })
+    const change = (name: string, value: unknown) => page.evaluate(([n, v]) => (window as any).mizlyPlayer.change(n, v), [name, value] as const)
     await load(); await green("as it is")
-    await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setFullScreen(true)); await page.evaluate(() => (window as any).binjyPlayer.stop())
+    await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setFullScreen(true)); await page.evaluate(() => (window as any).mizlyPlayer.stop())
     for (let n = 0; n < 100 && Math.max(...await seen(.6, .6)) > 20; n++) await page.waitForTimeout(100)
     await change("shader", "anime4k_Fast_B"); await load(); await green("sharper")   // within 8 s, from black
     await page.waitForFunction(() => "screen-hz" in (window as any).heard)
@@ -169,11 +169,11 @@ try {
     const log = readFileSync(LOG, "utf8"); assert.match(log, /Anime4K/, "the filter isn't there"); assert.doesNotMatch(log, /Failed (creating pass|compiling)|error: /, log.match(/.*(Failed (creating pass|compiling)|error: ).*/)?.[0])
   })
   // Gray with heavy film grain, made by test/grain.py. Without the filter its grain measures 10 or more.
-  if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("takes out most of heavy grain when asked", async () => {
-    await page.evaluate(() => { const p = (window as any).binjyPlayer; p.stop(); p.change("shader", "grain") })
+  if (OWN && !process.env.MIZLY_MPV_MORE!.includes("--vo=x11")) await step("takes out most of heavy grain when asked", async () => {
+    await page.evaluate(() => { const p = (window as any).mizlyPlayer; p.stop(); p.change("shader", "grain") })
     for (let n = 0; n < 100 && Math.max(...await seen(.6, .6)) > 20; n++) await page.waitForTimeout(100)
     const since = Date.now(); let grain = 99
-    await page.evaluate(() => { const p = (window as any).binjyPlayer; p.set("pause", false); p.load({url: location.origin + "/grain.mkv", start: 0}) })
+    await page.evaluate(() => { const p = (window as any).mizlyPlayer; p.set("pause", false); p.load({url: location.origin + "/grain.mkv", start: 0}) })
     for (let n = 0; n < 40 && !(grain > .3 && grain < 8); n++) { await page.waitForTimeout(200); grain = await rough(.6, .6) }
     console.log("  ", grain, Date.now() - since, "ms"); assert.ok(grain > .3 && grain < 8, `grain ${grain}, seen ${await seen(.6, .6)}\n` + readFileSync(LOG, "utf8").split("\n").filter(l => /Set property|\]\[[we]\]|VO:|Failed/i.test(l)).slice(-25).map(l => l.slice(0, 170)).join("\n"))
   })
@@ -186,8 +186,8 @@ try {
   const patches = async (film: string) => {
     const lit = async (want: boolean) => { for (let n = 0; n < 100; n++) { if (Math.max(...await seen(.445, .5)) > 40 === want) return; await page.waitForTimeout(200) } throw Error(want ? `${film} never showed` : "the film before stays on the screen") }
     const since = Date.now()
-    await page.evaluate(() => { document.body.style.display = "none"; const p = (window as any).binjyPlayer; p.stop(); p.change("shader", "none") }); await lit(false)
-    await page.evaluate(film => { const p = (window as any).binjyPlayer; p.set("pause", false); p.load({url: location.origin + film, start: 0}) }, film); await lit(true)
+    await page.evaluate(() => { document.body.style.display = "none"; const p = (window as any).mizlyPlayer; p.stop(); p.change("shader", "none") }); await lit(false)
+    await page.evaluate(film => { const p = (window as any).mizlyPlayer; p.set("pause", false); p.load({url: location.origin + film, start: 0}) }, film); await lit(true)
     console.log("  ", film, "after", Date.now() - since, "ms"); await page.waitForTimeout(1000)
     const all = await colors(), kind = await page.evaluate(() => (window as any).heard["video-params"]); console.log("  ", film, kind.colormatrix, kind.gamma, JSON.stringify(all))
     return {all, kind}
@@ -195,43 +195,43 @@ try {
   // A dark face, a red robe and gray, made in HDR by test/colors.py. mpv chooses how bright, so this only checks that the colors stay what they are.
   // Dolby Vision profile 8 is the same film with a Dolby part that asks for the same colors, so it has to look the same.
   let hdr: number[][] = []
-  if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("shows HDR in believable colors on a normal screen", async () => {
+  if (OWN && !process.env.MIZLY_MPV_MORE!.includes("--vo=x11")) await step("shows HDR in believable colors on a normal screen", async () => {
     const {all, kind} = await patches("/colors.mkv"), [, face, robe, gray] = hdr = all
     assert.equal(kind.gamma, "pq")
     assert.ok(Math.max(...gray) - Math.min(...gray) <= 4 && gray[0] > 50 && gray[0] < 180, `gray ${gray}`)
     assert.ok(face[0] > face[1] * 1.3 && face[1] > face[2] * 1.2 && robe[0] > robe[1] * 1.8, `face ${face}, robe ${robe}`)
   })
-  if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("shows Dolby Vision profile 8 like the HDR it's made on", async () => {
+  if (OWN && !process.env.MIZLY_MPV_MORE!.includes("--vo=x11")) await step("shows Dolby Vision profile 8 like the HDR it's made on", async () => {
     const {all, kind} = await patches("/dolby-vision-8.mkv"), off = Math.max(...all.flat().map((v, n) => Math.abs(v - hdr.flat()[n])))
     assert.equal(kind.colormatrix, "dolbyvision"); assert.ok(off <= 8, `up to ${off} different`)
   })
   // Also test/colors.py: teals and greens an ordinary screen can't show keep no red, as in Plex.
-  if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("keeps strong teals and greens as strong as Plex does", async () => {
+  if (OWN && !process.env.MIZLY_MPV_MORE!.includes("--vo=x11")) await step("keeps strong teals and greens as strong as Plex does", async () => {
     const {all} = await patches("/teal.mkv"), red = Math.max(...[0, 1, 3, 5, 6, 7].map(n => all[n][0]))
     assert.ok(red <= 2, `up to ${red} red`); assert.ok(Math.max(...all[4]) - Math.min(...all[4]) <= 4, `gray ${all[4]}`)
   })
   // Also test/colors.py: a window in a dark room. The numbers are what mpv's older way of drawing makes of it, which is what Plex showed of such a window in Doctor Strange.
-  if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("keeps a window in a dark room as bright as Plex does", async () => {
+  if (OWN && !process.env.MIZLY_MPV_MORE!.includes("--vo=x11")) await step("keeps a window in a dark room as bright as Plex does", async () => {
     const {all} = await patches("/window.mkv"), want = [[47, 59, 67], [60, 90, 103], [92, 139, 159], [131, 160, 169], [157, 181, 191], [172, 198, 206], [189, 205, 212], [200, 211, 215]], off = Math.max(...all.flat().map((v, n) => Math.abs(v - want.flat()[n])))
     console.log("   up to", off, "from Plex"); assert.ok(off <= 12, `up to ${off} different`)
   })
   // test/scenes.py: the same six colors in a dark room, and next to a lamp. mpv's own curve moves them by 99.
-  if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("changes HDR colors little from scene to scene", async () => {
-    const dark = (await patches("/scenes.mkv")).all.slice(0, 6); await page.evaluate(() => (window as any).binjyPlayer.set("time", 8)); await page.waitForTimeout(2500)
+  if (OWN && !process.env.MIZLY_MPV_MORE!.includes("--vo=x11")) await step("changes HDR colors little from scene to scene", async () => {
+    const dark = (await patches("/scenes.mkv")).all.slice(0, 6); await page.evaluate(() => (window as any).mizlyPlayer.set("time", 8)); await page.waitForTimeout(2500)
     const lamp = (await colors()).slice(0, 6), most = Math.max(...dark.slice(0, 5).flat().map((v, n) => Math.abs(v - lamp.flat()[n]))); console.log("   with a lamp", JSON.stringify(lamp), "up to", most, "different")
     assert.ok(most <= 20, `up to ${most} different`)   // the sharp filter for smaller screens makes a strong blue a little brighter in the dark
     assert.ok(dark[0][0] > 130 && dark[0][0] < 160, `a face of 60 nits is ${dark[0]}`)   // as in Plex
   })
   // The numbers are the ones in test/sdr.py: nothing may be done to a plain film's colors.
-  if (OWN && !process.env.BINJY_MPV_MORE!.includes("--vo=x11")) await step("shows a plain SDR film exactly as it is", async () => {
+  if (OWN && !process.env.MIZLY_MPV_MORE!.includes("--vo=x11")) await step("shows a plain SDR film exactly as it is", async () => {
     const {all, kind} = await patches("/sdr.mkv"), want = [[230, 200, 180], [200, 140, 110], [150, 30, 25], [128, 128, 128], [40, 40, 40], [30, 160, 60], [30, 60, 180], [235, 235, 235]], off = Math.max(...all.flat().map((v, n) => Math.abs(v - want.flat()[n])))
     assert.equal(kind.gamma, "bt.1886"); assert.ok(off <= 4, `up to ${off} different`)
   })
   if (OWN) await step("mpv takes every setting", async () => {
-    await page.evaluate(() => { const p = (window as any).binjyPlayer; for (const s of p.settings.list) p.change(s.name, s.choices ? s.choices.at(-1)[0] : typeof s.value === "boolean" ? !s.value : typeof s.value === "number" ? s.range[1] : "#102030"); p.change("shader", "none") })
+    await page.evaluate(() => { const p = (window as any).mizlyPlayer; for (const s of p.settings.list) p.change(s.name, s.choices ? s.choices.at(-1)[0] : typeof s.value === "boolean" ? !s.value : typeof s.value === "number" ? s.range[1] : "#102030"); p.change("shader", "none") })
     await page.waitForTimeout(1500)
     const bad = readFileSync(LOG, "utf8").split("\n").filter(l => /property.*(not found|unavailable|error)|parsing option|Invalid value|out of range/i.test(l)); assert.deepEqual(bad, [])
-    await page.evaluate(() => { const p = (window as any).binjyPlayer; for (const s of p.settings.list) p.change(s.name, s.value) })
+    await page.evaluate(() => { const p = (window as any).mizlyPlayer; for (const s of p.settings.list) p.change(s.name, s.value) })
   })
   // Pretend servers on this computer, which hear a question to everyone too.
   if (OWN) await step("finds servers on the network", async () => {
@@ -243,24 +243,24 @@ try {
     const silo = createSocket({type: "udp4", reuseAddr: true}); shut.push(silo)
     silo.on("message", (d, from) => { if (from.port === 5353 && d.equals(SILO)) silo.send(Buffer.concat([Buffer.from([0, 0, 132, 0, 0, 0, 0, 1, 0, 0, 0, 0]), d.subarray(12)]), 5353, "224.0.0.251") })
     await new Promise<void>(ok => silo.bind(5353, () => { silo.addMembership("224.0.0.251"); ok() }))
-    const got: {type: string, address: string}[] = await page.evaluate(() => (window as any).binjyPlayer.near()); for (const s of shut) s.close()
+    const got: {type: string, address: string}[] = await page.evaluate(() => (window as any).mizlyPlayer.near()); for (const s of shut) s.close()
     console.log("  ", JSON.stringify(got)); const has = (type: string, address: RegExp) => assert.ok(got.some(g => g.type === type && address.test(g.address)), type)
     has("emby", /192\.0\.2\.1|:8096/); has("jellyfin", /192\.0\.2\.2|:8096/); has("silo", /:8096$/); has("plex", /:32411$/)
   })
   if (OWN) await step("plays from home only if it's the same server", async () => {
     const s = createServer((q, r) => q.url === "/picture?a=1" ? r.writeHead(200, {"Content-Type": "image/jpeg"}).end(`${q.method} ${q.headers["x-emby-token"]} ${q.headers.cookie}`) : r.end(q.url === "/identity" ? `{"MediaContainer":{"machineIdentifier":"abc-1234"}}` : `{"Id":"def-5678","ServerName":"Attic"}`)); await new Promise<void>(ok => s.listen(0, "127.0.0.1", ok))
-    const where = (type: string, id: string, ...tried: string[]): Promise<string> => page.evaluate(o => (window as any).binjyPlayer.home(o), {type, id, tried})
+    const where = (type: string, id: string, ...tried: string[]): Promise<string> => page.evaluate(o => (window as any).mizlyPlayer.home(o), {type, id, tried})
     assert.equal(await where("plex", "abc-1234", "http://127.0.0.1:9", at(s) + "/"), at(s)); assert.equal(await where("emby", "def-5678", at(s)), at(s))
     assert.equal(await where("emby", "abc-1234", at(s)), ""); assert.equal(await where("plex", "abc-1234", at(s).replace("127.0.0.1", "localhost")), "")
-    assert.deepEqual(await page.evaluate(a => (window as any).binjyPlayer.who(a), at(s).slice(7)), {id: "def-5678", name: "Attic"})
-    const carry = (o: object) => page.evaluate(async o => { const g = await (window as any).binjyPlayer.carry(o); return {...g, data: g.data && new TextDecoder().decode(g.data)} }, {tried: [at(s)], method: "GET", path: "/picture?a=1", headers: {"X-Emby-Token": "t", Cookie: "no"}, ...o})
+    assert.deepEqual(await page.evaluate(a => (window as any).mizlyPlayer.who(a), at(s).slice(7)), {id: "def-5678", name: "Attic"})
+    const carry = (o: object) => page.evaluate(async o => { const g = await (window as any).mizlyPlayer.carry(o); return {...g, data: g.data && new TextDecoder().decode(g.data)} }, {tried: [at(s)], method: "GET", path: "/picture?a=1", headers: {"X-Emby-Token": "t", Cookie: "no"}, ...o})
     assert.deepEqual(await carry({id: "def-5678"}), {status: 200, type: "image/jpeg", location: "", range: "", data: "GET t undefined"}); assert.equal((await carry({id: "abc-1234"})).status, 0); s.close()
   })
-  await step("Change Mizly", async () => { await page.goto(at(one) + "/"); await press("#servers"); await heading("Where is your Mizly?"); assert.equal(await page.evaluate(() => typeof (window as any).binjyPlayer), "undefined"); await page.fill("input", at(two)); await press("form button"); await page.waitForURL(at(two) + "/") })
+  await step("Change Mizly", async () => { await page.goto(at(one) + "/"); await press("#servers"); await heading("Where is your Mizly?"); assert.equal(await page.evaluate(() => typeof (window as any).mizlyPlayer), "undefined"); await page.fill("input", at(two)); await press("form button"); await page.waitForURL(at(two) + "/") })
   await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setBounds({x: 40, y: 50, width: 900, height: 620}))
   await page.waitForTimeout(500); await app.close()
   await step("remembers the address and the window", async () => {
-    assert.equal(JSON.parse(readFileSync(join(data, "binjy.json"), "utf8")).server, at(two))
+    assert.equal(JSON.parse(readFileSync(join(data, "mizly.json"), "utf8")).server, at(two))
     await start(data); await page.waitForURL(at(two) + "/")
     const {width, height} = await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.getNormalBounds())
     assert.ok(Math.abs(width - 900) < 20 && Math.abs(height - 620) < 40, `${width}x${height}`)
@@ -272,21 +272,21 @@ try {
     const again = await listen(true, port); await press("#again"); await heading("Hello from Mizly"); again.closeAllConnections(); again.close()
   })
   await app.close()
-  writeFileSync(join(data, "binjy.json"), "not json")
-  await step("starts with a broken settings file", async () => { await start(data); await heading("Can't reach https://app.metadb.net"); await app.close() })
+  writeFileSync(join(data, "mizly.json"), "not json")
+  await step("starts with a broken settings file", async () => { await start(data); await heading("Can't reach https://app.mizly.org"); await app.close() })
   // The packed app finds a newer version, checks its fingerprint, installs it and starts it. The newer one here is the same installer under a higher number.
   if (PACKED && process.platform === "win32") await step("updates itself", async () => {
     const exe = readFileSync("release/Mizly-win-x64.exe"), yml = readFileSync("release/latest.yml", "utf8").replace(/^version: .*/m, "version: 99.0.0"); let bad = true
     const feed = await new Promise<Server>(ok => { const s = createServer((q, r) => q.url?.startsWith("/latest.yml") ? r.end(yml) : q.url?.startsWith("/Mizly-win-x64.exe") && !q.url.includes("blockmap") ? r.end(bad ? Buffer.concat([exe.subarray(0, -1), Buffer.from([1])]) : exe) : (r.statusCode = 404, r.end())).listen(0, "127.0.0.1", () => ok(s)) })
-    const installed = join(process.env.LOCALAPPDATA!, "Programs/binjy-desktop/Mizly.exe"); assert.ok(!existsSync(installed), installed)
-    process.env.BINJY_UPDATES = at(feed); writeFileSync(join(data, "binjy.json"), JSON.stringify({server: at(one)}))
+    const installed = join(process.env.LOCALAPPDATA!, "Programs/mizly-desktop/Mizly.exe"); assert.ok(!existsSync(installed), installed)
+    process.env.MIZLY_UPDATES = at(feed); writeFileSync(join(data, "mizly.json"), JSON.stringify({server: at(one)}))
     await start(data); await page.waitForURL(at(one) + "/")
-    const state = () => page.evaluate(() => { const w = window as any; if (!w.news) { w.news = w.binjyPlayer.settings.update; w.binjyPlayer.on((h: any) => { if (h.name === "update") w.news = h.data }) } return w.news })
+    const state = () => page.evaluate(() => { const w = window as any; if (!w.news) { w.news = w.mizlyPlayer.settings.update; w.mizlyPlayer.on((h: any) => { if (h.name === "update") w.news = h.data }) } return w.news })
     const until = async (want: string) => { let u; for (let n = 0; n < 240; n++) { u = await state(); if (u.state === want) return u; await page.waitForTimeout(250) } throw Error(`wanted ${want}, got ${JSON.stringify(u)}`) }
     console.log("   a damaged file:", JSON.stringify(await until("failed")))
-    bad = false; await page.evaluate(() => (window as any).binjyPlayer.update("look")); console.log("   the right one:", JSON.stringify(await until("ready")))
-    delete process.env.BINJY_UPDATES
-    await page.evaluate(() => (window as any).binjyPlayer.update("install")).catch(() => {})
+    bad = false; await page.evaluate(() => (window as any).mizlyPlayer.update("look")); console.log("   the right one:", JSON.stringify(await until("ready")))
+    delete process.env.MIZLY_UPDATES
+    await page.evaluate(() => (window as any).mizlyPlayer.update("install")).catch(() => {})
     for (let n = 0; n < 240 && !existsSync(installed); n++) await new Promise(ok => setTimeout(ok, 500))
     assert.ok(existsSync(installed), "not installed"); feed.closeAllConnections(); feed.close()
   })
