@@ -3,7 +3,7 @@
   "productName": "Mizly",
   "version": "0.6.13",
   "description": "Mizly for Windows, Mac and Linux",
-  "homepage": "https://github.com/Jakethesnkae/mizly-desktop",
+  "homepage": "https://github.com/Mizlytv/mizly-desktop",
   "author": {
     "name": "Jakethesnkae",
     "email": "Jakethesnkae@users.noreply.github.com"
@@ -42,7 +42,7 @@
     ],
     "publish": {
       "provider": "github",
-      "owner": "Jakethesnkae",
+      "owner": "Mizlytv",
       "repo": "mizly-desktop"
     },
     "npmRebuild": false,
