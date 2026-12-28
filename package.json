@@ -1,8 +1,8 @@
 {
   "name": "binjy-desktop",
-  "productName": "Binjy",
-  "version": "0.6.11",
-  "description": "Binjy for Windows, Mac and Linux",
+  "productName": "Mizly",
+  "version": "0.6.12",
+  "description": "Mizly for Windows, Mac and Linux",
   "homepage": "https://github.com/Jakethesnkae/binjy-desktop",
   "author": {
     "name": "Jakethesnkae",
@@ -34,7 +34,7 @@
       "output": "release"
     },
     "appId": "io.github.jakethesnkae.binjy.desktop",
-    "artifactName": "Binjy-${os}-${arch}.${ext}",
+    "artifactName": "Mizly-${os}-${arch}.${ext}",
     "files": [
       "dist",
       "page",

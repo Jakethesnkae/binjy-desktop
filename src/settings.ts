@@ -1,4 +1,4 @@
-// What a person can set for the player: the same choices as Plezy's app for Windows, starting from the same values, except for how the picture is drawn: that's as in Plex (mpv.ts). Binjy's page draws them from this list.
+// What a person can set for the player: the same choices as Plezy's app for Windows, starting from the same values, except for how the picture is drawn: that's as in Plex (mpv.ts). Mizly's page draws them from this list.
 export type Value = boolean | number | string
 export type Setting = {name: string, group: string, title: string, sub: string, value: Value, choices?: [Value, string][], range?: [number, number], unit?: string}
 
@@ -9,7 +9,7 @@ for (const [quality, size] of [["Fast", "M"], ["HQ", "VL"]]) {
   for (const [mode, parts] of Object.entries({"A": [restore], "B": [restore, upscale, down], "C": [upscale, down], "A+A": [restore, restore], "B+B": [restore, restore, upscale, down], "C+A": [upscale, restore, down]}))
     SHARPER.push([`anime4k_${quality}_${mode}`, `Anime4K ${quality} ${mode}`, ["Anime4K_Clamp_Highlights", ...parts]])
 }
-SHARPER.push(["grain", "Less film grain", ["grain"]])   // Binjy's own
+SHARPER.push(["grain", "Less film grain", ["grain"]])   // Mizly's own
 export const shadersOf = (preset: Value) => SHARPER.find(([id]) => id === preset)?.[2] ?? []
 
 const PICTURE = "Video and display", SOUND = "Audio", WORDS = "Subtitles"

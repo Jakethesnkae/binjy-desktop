@@ -1,4 +1,4 @@
-// Uses the real app against a small stand-in for Binjy: npm test. With PICTURES=1 it also keeps what it saw. BINJY_APP=release/… tests the packed app.
+// Uses the real app against a small stand-in for Mizly: npm test. With PICTURES=1 it also keeps what it saw. BINJY_APP=release/… tests the packed app.
 import assert from "node:assert/strict"
 import {existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync} from "node:fs"
 import {createSocket} from "node:dgram"
@@ -22,7 +22,7 @@ const listen = (binjy: boolean, port = 0) => new Promise<Server>(ok => {
       return r.end(film.subarray(Number(from ?? 0)))
     }
     r.setHeader("Content-Type", "text/html")
-    r.end(`<title>Binjy</title><h1>Hello from Binjy</h1><a id="out" href="https://example.com/x">out</a><a id="new" target="_blank" href="https://example.com/new">new</a><a id="own" href="/own">own</a><a id="servers" href="binjy:servers">Change Binjy</a><a id="bad" href="file:///etc/passwd">file</a>`)
+    r.end(`<title>Mizly</title><h1>Hello from Mizly</h1><a id="out" href="https://example.com/x">out</a><a id="new" target="_blank" href="https://example.com/new">new</a><a id="own" href="/own">own</a><a id="servers" href="binjy:servers">Change Mizly</a><a id="bad" href="file:///etc/passwd">file</a>`)
   }).listen(port, "127.0.0.1", () => ok(s))
 })
 const at = (s: Server) => "http://127.0.0.1:" + (s.address() as AddressInfo).port
@@ -32,7 +32,7 @@ if (pictures) mkdirSync(pictures, {recursive: true})
 const PACKED = process.env.BINJY_APP && resolve(process.env.BINJY_APP)
 let app: ElectronApplication, page: Page
 async function start(data: string) {
-  // No name on the internet leads anywhere here, so the test never touches the real Binjy.
+  // No name on the internet leads anywhere here, so the test never touches the real Mizly.
   app = await _electron.launch({executablePath: PACKED, args: [...(PACKED ? [] : ["."]), "--user-data-dir=" + data, "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1", ...(process.env.CI && process.platform === "linux" || process.getuid?.() === 0 ? ["--no-sandbox"] : [])]})
   page = await app.firstWindow(); page.setDefaultTimeout(20000)
   await app.evaluate(({shell}) => { (globalThis as any).outside = []; shell.openExternal = async (url: string) => { (globalThis as any).outside.push(url) } })
@@ -96,13 +96,13 @@ try {
   await start(data)
   await step("opens app.metadb.net, and says so when it can't", async () => { await heading("Can't reach https://app.metadb.net"); await shot("lost") })
   await step("asks for another address", async () => {
-    await press("#change"); await heading("Where is your Binjy?"); await shot("address")
-    for (const [typed, answer] of [["not an address", /Enter an address/], [at(other), /isn't a Binjy/], ["127.0.0.1:1", /No answer/]] as const) {
+    await press("#change"); await heading("Where is your Mizly?"); await shot("address")
+    for (const [typed, answer] of [["not an address", /Enter an address/], [at(other), /isn't a Mizly/], ["127.0.0.1:1", /No answer/]] as const) {
       await page.fill("input", typed); await press("form button")
       await page.waitForFunction(r => new RegExp(r).test(document.querySelector("#note")?.textContent ?? ""), answer.source)
       assert.equal(await page.inputValue("input"), typed)
     }
-    await page.fill("input", at(one)); await page.press("input", "Enter"); await heading("Hello from Binjy")
+    await page.fill("input", at(one)); await page.press("input", "Enter"); await heading("Hello from Mizly")
   })
   await step("the page knows it's in the app, and other sites see a Chrome", async () => {
     const agent = await page.evaluate(() => navigator.userAgent)
@@ -256,7 +256,7 @@ try {
     const carry = (o: object) => page.evaluate(async o => { const g = await (window as any).binjyPlayer.carry(o); return {...g, data: g.data && new TextDecoder().decode(g.data)} }, {tried: [at(s)], method: "GET", path: "/picture?a=1", headers: {"X-Emby-Token": "t", Cookie: "no"}, ...o})
     assert.deepEqual(await carry({id: "def-5678"}), {status: 200, type: "image/jpeg", location: "", range: "", data: "GET t undefined"}); assert.equal((await carry({id: "abc-1234"})).status, 0); s.close()
   })
-  await step("Change Binjy", async () => { await page.goto(at(one) + "/"); await press("#servers"); await heading("Where is your Binjy?"); assert.equal(await page.evaluate(() => typeof (window as any).binjyPlayer), "undefined"); await page.fill("input", at(two)); await press("form button"); await page.waitForURL(at(two) + "/") })
+  await step("Change Mizly", async () => { await page.goto(at(one) + "/"); await press("#servers"); await heading("Where is your Mizly?"); assert.equal(await page.evaluate(() => typeof (window as any).binjyPlayer), "undefined"); await page.fill("input", at(two)); await press("form button"); await page.waitForURL(at(two) + "/") })
   await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setBounds({x: 40, y: 50, width: 900, height: 620}))
   await page.waitForTimeout(500); await app.close()
   await step("remembers the address and the window", async () => {
@@ -265,20 +265,20 @@ try {
     const {width, height} = await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.getNormalBounds())
     assert.ok(Math.abs(width - 900) < 20 && Math.abs(height - 620) < 40, `${width}x${height}`)
   })
-  await step("comes back once Binjy does", async () => {
+  await step("comes back once Mizly does", async () => {
     const port = (two.address() as AddressInfo).port
     two.closeAllConnections(); await new Promise(ok => two.close(ok))
     await page.reload().catch(() => {}); await heading(`Can't reach http://127.0.0.1:${port}`)
-    const again = await listen(true, port); await press("#again"); await heading("Hello from Binjy"); again.closeAllConnections(); again.close()
+    const again = await listen(true, port); await press("#again"); await heading("Hello from Mizly"); again.closeAllConnections(); again.close()
   })
   await app.close()
   writeFileSync(join(data, "binjy.json"), "not json")
   await step("starts with a broken settings file", async () => { await start(data); await heading("Can't reach https://app.metadb.net"); await app.close() })
   // The packed app finds a newer version, checks its fingerprint, installs it and starts it. The newer one here is the same installer under a higher number.
   if (PACKED && process.platform === "win32") await step("updates itself", async () => {
-    const exe = readFileSync("release/Binjy-win-x64.exe"), yml = readFileSync("release/latest.yml", "utf8").replace(/^version: .*/m, "version: 99.0.0"); let bad = true
-    const feed = await new Promise<Server>(ok => { const s = createServer((q, r) => q.url?.startsWith("/latest.yml") ? r.end(yml) : q.url?.startsWith("/Binjy-win-x64.exe") && !q.url.includes("blockmap") ? r.end(bad ? Buffer.concat([exe.subarray(0, -1), Buffer.from([1])]) : exe) : (r.statusCode = 404, r.end())).listen(0, "127.0.0.1", () => ok(s)) })
-    const installed = join(process.env.LOCALAPPDATA!, "Programs/binjy-desktop/Binjy.exe"); assert.ok(!existsSync(installed), installed)
+    const exe = readFileSync("release/Mizly-win-x64.exe"), yml = readFileSync("release/latest.yml", "utf8").replace(/^version: .*/m, "version: 99.0.0"); let bad = true
+    const feed = await new Promise<Server>(ok => { const s = createServer((q, r) => q.url?.startsWith("/latest.yml") ? r.end(yml) : q.url?.startsWith("/Mizly-win-x64.exe") && !q.url.includes("blockmap") ? r.end(bad ? Buffer.concat([exe.subarray(0, -1), Buffer.from([1])]) : exe) : (r.statusCode = 404, r.end())).listen(0, "127.0.0.1", () => ok(s)) })
+    const installed = join(process.env.LOCALAPPDATA!, "Programs/binjy-desktop/Mizly.exe"); assert.ok(!existsSync(installed), installed)
     process.env.BINJY_UPDATES = at(feed); writeFileSync(join(data, "binjy.json"), JSON.stringify({server: at(one)}))
     await start(data); await page.waitForURL(at(one) + "/")
     const state = () => page.evaluate(() => { const w = window as any; if (!w.news) { w.news = w.binjyPlayer.settings.update; w.binjyPlayer.on((h: any) => { if (h.name === "update") w.news = h.data }) } return w.news })

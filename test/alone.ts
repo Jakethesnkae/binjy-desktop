@@ -1,4 +1,4 @@
-// The app with Binjy inside it, against a small stand-in for Jellyfin: npm run test-alone. BINJY_APP=release-alone/… tests the packed app.
+// The app with Mizly inside it, against a small stand-in for Jellyfin: npm run test-alone. BINJY_APP=release-alone/… tests the packed app.
 import assert from "node:assert/strict"
 import {mkdirSync, mkdtempSync, readFileSync, readdirSync} from "node:fs"
 import {createServer} from "node:http"
@@ -38,7 +38,7 @@ const until = async (what: string, run: () => unknown) => { for (let n = 0; n < 
 const poster = () => page.waitForSelector("section .row .card"), answers = (at: string) => fetch(at).then(() => true, () => false)
 try {
   await start()
-  await step("opens without any server or internet", async () => { await page.waitForSelector(".first"); assert.equal(await page.textContent(".first h1"), "Binjy"); await shot("welcome") })
+  await step("opens without any server or internet", async () => { await page.waitForSelector(".first"); assert.equal(await page.textContent(".first h1"), "Mizly"); await shot("welcome") })
   await step("connects a media server", async () => {
     await page.click("text=Jellyfin"); await page.waitForSelector("main form")
     for (const [n, v] of [`127.0.0.1:${(jellyfin.address() as AddressInfo).port}`, "jake", "pw"].entries()) await page.fill(`main form input >> nth=${n}`, v)
@@ -54,7 +54,7 @@ try {
   await step("keeps the sign-in locked", async () => { for (const f of readdirSync(join(data, "binjy"))) assert.ok(!readFileSync(join(data, "binjy", f)).includes("secret-token"), f) })
   await step("ends with the app", async () => { await app.close(); await until("ended", async () => !await answers(at)) })
   await step("remembers everything the next time", async () => { await start(); await poster() })
-  await step("comes back if Binjy itself is cut off", async () => {
+  await step("comes back if Mizly itself is cut off", async () => {
     const pid = await app.evaluate(() => (globalThis as any).process._getActiveHandles().find((h: any) => h.spawnfile)?.pid as number); process.kill(pid)
     await until("came back", async () => (await fetch(new URL(page.url()).origin + "/healthz").then(r => r.ok, () => false)) && await app.evaluate((_, old) => (globalThis as any).process._getActiveHandles().find((h: any) => h.spawnfile)?.pid !== old, pid))
     await poster()

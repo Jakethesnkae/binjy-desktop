@@ -1,5 +1,5 @@
 // Asks the network at home which media servers are there. Emby, Jellyfin and Plex answer a question sent to everyone; Silo announces itself over mDNS.
-// These are only hints: Binjy checks each one before it's shown.
+// These are only hints: Mizly checks each one before it's shown.
 import {createSocket, type Socket} from "node:dgram"
 import {networkInterfaces} from "node:os"
 
@@ -25,7 +25,7 @@ export async function near(wait = 2500): Promise<Near[]> {
     const s = socket((d, from) => { if (d.includes("plex/media-server")) add("plex", `http://${from}:${/^Port: *(\d+)/im.exec(d.toString())?.[1] ?? 32400}`) })
     s.bind(0, home.address, () => { s.setBroadcast(true); try { s.setMulticastInterface(home.address) } catch {}; const ask = () => { for (const to of ["239.0.0.250", "255.255.255.255"]) send(s, PLEX, 32414, to) }; ask(); setTimeout(() => open.length && ask(), 350) })
   }
-  // Silo only answers questions from the mDNS port, to everyone. It tells the port of its own API; Binjy uses the one for Jellyfin apps.
+  // Silo only answers questions from the mDNS port, to everyone. It tells the port of its own API; Mizly uses the one for Jellyfin apps.
   for (const home of homes) {
     const s = socket((d, from) => { if (d[2] & 128 && d.includes(label("_silo"))) add("silo", `http://${from}:8096`) })
     s.bind(5353, () => { try { s.addMembership(MDNS, home.address); s.setMulticastInterface(home.address) } catch { return }; send(s, SILO, 5353, MDNS); setTimeout(() => open.length && send(s, SILO, 5353, MDNS), 350) })
@@ -62,8 +62,8 @@ export async function who(address: unknown): Promise<{id: string, name: string} 
   return typeof Id === "string" && Id ? {id: Id, name: String(ServerName ?? "")} : null
 }
 
-const MOST = 16 << 20   // Binjy takes no more, because films don't go this way
-/** Asks a server on this network what Binjy, which runs somewhere else, wants to know from it. Status 0: it isn't here. */
+const MOST = 16 << 20   // Mizly takes no more, because films don't go this way
+/** Asks a server on this network what Mizly, which runs somewhere else, wants to know from it. Status 0: it isn't here. */
 export async function carry(o: {id?: unknown, tried?: unknown, method?: unknown, path?: unknown, headers?: unknown, body?: unknown}) {
   const at = await home(o), method = String(o.method), path = String(o.path)
   if (!at || !["GET", "POST", "PUT", "DELETE"].includes(method) || !path.startsWith("/")) return {status: 0}

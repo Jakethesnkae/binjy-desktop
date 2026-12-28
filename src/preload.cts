@@ -1,7 +1,7 @@
-// What Binjy's page may ask of the player on this computer. The app checks every request again.
+// What Mizly's page may ask of the player on this computer. The app checks every request again.
 import {contextBridge, ipcRenderer} from "electron"
 
-const settings = ipcRenderer.sendSync("own-settings")   // null for any page that isn't Binjy's
+const settings = ipcRenderer.sendSync("own-settings")   // null for any page that isn't Mizly's
 if (settings) contextBridge.exposeInMainWorld("binjyPlayer", {
   settings,
   load: (o: unknown) => ipcRenderer.send("own", "load", o), stop: () => ipcRenderer.send("own", "stop"),

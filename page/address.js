@@ -1,6 +1,6 @@
 // The app tells this page what to say after the ?, and this page answers by going to a binjy: address.
 const say = new URLSearchParams(location.search), $ = s => document.querySelector(s), lost = say.get("lost"), input = $("input")
-$("h1").textContent = lost ? "Can't reach " + say.get("server") : "Where is your Binjy?"
+$("h1").textContent = lost ? "Can't reach " + say.get("server") : "Where is your Mizly?"
 $("#about").textContent = lost ?? `Press Connect for ${say.get("usual")}, or type another address.`
 $("form").hidden = !!lost; $("#lost").hidden = !lost
 $("#note").textContent = say.get("note") ?? ""

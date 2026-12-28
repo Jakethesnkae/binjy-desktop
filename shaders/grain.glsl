@@ -7,7 +7,7 @@
 //!WIDTH 1
 //!HEIGHT 1
 //!COMPONENTS 1
-//!DESC Binjy grain (measure)
+//!DESC Mizly grain (measure)
 #define ACROSS 28
 #define DOWN 16
 float P(vec2 at, float x, float y) { return HOOKED_tex(at + HOOKED_pt * vec2(x, y) * max(3.0, floor(HOOKED_size.y / 540.0))).x; }
@@ -31,7 +31,7 @@ vec4 hook() {
 //!HOOK LUMA
 //!BIND HOOKED
 //!BIND GRAIN
-//!DESC Binjy grain (picture)
+//!DESC Mizly grain (picture)
 vec4 hook() {
     float grain = GRAIN_tex(vec2(0.5)).x, much = smoothstep(0.0028, 0.0045, grain);
     vec4 was = HOOKED_texOff(vec2(0.0));
@@ -51,7 +51,7 @@ vec4 hook() {
 //!HOOK CHROMA
 //!BIND HOOKED
 //!BIND GRAIN
-//!DESC Binjy grain (color)
+//!DESC Mizly grain (color)
 vec4 hook() {
     float grain = GRAIN_tex(vec2(0.5)).x, much = smoothstep(0.0028, 0.0045, grain);
     vec4 was = HOOKED_texOff(vec2(0.0));

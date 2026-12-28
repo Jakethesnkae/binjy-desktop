@@ -1,9 +1,9 @@
 {
   "extends": null,
   "appId": "io.github.jakethesnkae.binjy.test",
-  "productName": "Binjy Test",
-  "artifactName": "Binjy-Test-${os}-${arch}.${ext}",
-  "extraMetadata": {"name": "binjy-test", "productName": "Binjy Test", "version": "0.7.1"},
+  "productName": "Mizly Test",
+  "artifactName": "Mizly-Test-${os}-${arch}.${ext}",
+  "extraMetadata": {"name": "binjy-test", "productName": "Mizly Test", "version": "0.7.2"},
   "directories": {"output": "release-alone"},
   "files": ["dist", "page", "package.json"],
   "publish": {"provider": "generic", "url": "https://github.com/Jakethesnkae/binjy-desktop/releases/download/alone/"},

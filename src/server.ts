@@ -1,10 +1,10 @@
-// Runs Binjy itself on this computer, for the app that works without a server. Its page is only for this app.
+// Runs Mizly itself on this computer, for the app that works without a server. Its page is only for this app.
 import {spawn, type ChildProcess} from "node:child_process"
 import {createInterface} from "node:readline"
 
 let child: ChildProcess | null = null, quitting = false
 
-/** Starts Binjy and gives the address that lets the page in. If it ever stops by itself it starts again, and `moved` hears the new address. */
+/** Starts Mizly and gives the address that lets the page in. If it ever stops by itself it starts again, and `moved` hears the new address. */
 export function startBinjy(program: string, folder: string, key: string, moved: (door: string) => void, failed: (why: string) => void, quick = 0) {
   const began = Date.now(), said: string[] = []
   const one = child = spawn(program, [], {stdio: ["pipe", "pipe", "pipe"], windowsHide: true, env: {...process.env, BINJY_LOCAL: "1", DATA_DIR: folder, BINJY_KEY: key}})
@@ -21,5 +21,5 @@ export function startBinjy(program: string, folder: string, key: string, moved: 
   }
   one.on("error", e => ended(e.message)); one.on("exit", code => ended(`It stopped with code ${code}`)); one.stdin!.on("error", () => {})
 }
-/** Binjy ends when nobody holds its input any more, so it also ends if this app is cut off. */
+/** Mizly ends when nobody holds its input any more, so it also ends if this app is cut off. */
 export function stopBinjy() { quitting = true; child?.stdin?.end() }
