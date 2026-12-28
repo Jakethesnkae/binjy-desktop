@@ -1,7 +1,7 @@
 // Mizly in a window of its own. Apart from asking for its address, everything on screen is Mizly's own page.
 import {app, BaseWindow, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, safeStorage, screen, session, shell, type MenuItemConstructorOptions, type Rectangle} from "electron"
 import {randomBytes} from "node:crypto"
-import {existsSync, readFileSync, renameSync, rmSync, writeFileSync} from "node:fs"
+import {existsSync, readFileSync, writeFileSync} from "node:fs"
 import {join} from "node:path"
 import {pathToFileURL} from "node:url"
 import {addressOf, findMizly} from "./address.ts"
@@ -18,17 +18,10 @@ const ASK = pathToFileURL(join(app.getAppPath(), "page/address.html")).href
 const MAC = process.platform === "darwin"
 
 // ---------- what is remembered
-// Until December 28, 2026 the app was called Binjy. What it kept moves over once. If something still holds on to it, it's used where it is until the next start.
-const now = app.getPath("userData"), before = join(app.getPath("appData"), app.getName().replace("Mizly", "Binjy"))
-if (!app.commandLine.hasSwitch("user-data-dir") && existsSync(before) && !existsSync(join(now, "mizly.json"))) {
-  try { rmSync(now, {recursive: true, force: true}); renameSync(before, now) } catch { app.setPath("userData", before) }
-}
-for (const [was, is] of [["binjy.json", "mizly.json"], ["binjy", "mizly"]].map(p => p.map(n => join(app.getPath("userData"), n)))) if (existsSync(was!) && !existsSync(is!)) renameSync(was!, is!)
 type Kept = {server?: string, lock?: string, bounds?: Rectangle, full?: boolean, hdr?: "ours", player?: Values}
 const file = join(app.getPath("userData"), "mizly.json")
 let kept: Kept = {}
 try { kept = JSON.parse(readFileSync(file, "utf8")) ?? {} } catch {}
-if (kept.server === "https://app.metadb.net") delete kept.server   // the usual one is somewhere else now
 const keep = (more: Kept) => { kept = {...kept, ...more}; try { writeFileSync(file, JSON.stringify(kept)) } catch {} }
 
 // On Windows, mpv plays the video. It draws into the window with the frame (host), and the page lies on top of that in a see-through one (win).
