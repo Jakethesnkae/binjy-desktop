@@ -27,7 +27,7 @@ jobs:
         uses: actions/cache@v6
         with: {path: vendor/mpv, key: "mpv-${{hashFiles('scripts/build-mpv.sh')}}"}
       - if: runner.os == 'Linux' && steps.mpv.outputs.cache-hit != 'true'
-        run: docker run --rm -v "$PWD:/app" -w /app ubuntu:22.04 bash scripts/build-mpv.sh vendor/mpv
+        run: mkdir -p vendor && docker run --rm -v "$PWD:/app" -w /app ubuntu:22.04 bash scripts/build-mpv.sh vendor/mpv
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends openbox xcompmgr libpulse0 libegl1 libgl1-mesa-dri
