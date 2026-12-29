@@ -26,6 +26,7 @@ The warnings appear because the app isn't signed with a paid certificate from Mi
   ArtCNN, Anime4K), passthrough of Dolby, Atmos and DTS, channels, loudness and subtitles. *Less film grain* is Mizly's own. How the
   picture is drawn (the curve that fits HDR to a normal screen, and the filters) is set to look like Plex. On Mac and Linux the
   built-in browser engine plays them, as on the website.
+- **Your own `mpv.conf`:** *Settings, Video playback, Advanced* opens it in a text editor. What's in there wins over Mizly's settings, from the next film. A mistake costs only its own line.
 - **Updates:** Mizly's pages update quietly, and are used from the next start. The Windows app looks for a newer version of itself, fetches it in the background, and installs it when you close it or press
   *Restart to update* in Settings. On Mac and Linux, download it again.
 

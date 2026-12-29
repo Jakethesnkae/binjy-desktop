@@ -44,6 +44,12 @@ export const fits = (s: Setting, v: unknown): v is Value => typeof v === typeof 
 /** All values: what the person chose, and otherwise what they start from. */
 export const valuesOf = (kept: unknown): Values => Object.fromEntries(SETTINGS.map(s => { const v = (kept as Values | undefined)?.[s.name]; return [s.name, fits(s, v) ? v : s.value] }))
 
+/** Which of mpv's options a person's own mpv.conf sets, so Mizly leaves those alone. Lines under a [profile] only count while that is on, so Mizly doesn't. */
+export const namedIn = (conf: string) => new Set(conf.replace(/^\uFEFF/, "").split(/^\s*\[(?!default\])/m)[0].split(/\r?\n/).flatMap(l => {
+  const name = /^\s*(?:--)?([\w-]+)/.exec(l)?.[1]
+  return name ? [name.replace(/^no-/, "").replace(/-(append|add|pre|set|clr|remove|toggle)$/, "").replace(/^glsl-shader$/, "glsl-shaders").replace(/^sub-outline-(size|color)$/, "sub-border-$1").replace(/^sub-shadow-color$/, "sub-back-color")] : []
+}))
+
 /** The same in mpv's own words. The order matters: mpv reads how to mix when the channels change. */
 export function mpvOf(v: Values): Record<string, unknown> {
   const raw = v.passthrough && !v.loudness && v.channels !== "stereo", mix = v.channels !== "original", back = Math.floor(Number(v.back) * 255 / 100).toString(16).padStart(2, "0")
