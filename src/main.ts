@@ -1,7 +1,7 @@
 // Mizly in a window of its own. Apart from asking for its address, everything on screen is Mizly's own page.
 import {app, BaseWindow, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, safeStorage, screen, session, shell, type MenuItemConstructorOptions, type Rectangle} from "electron"
 import {randomBytes} from "node:crypto"
-import {existsSync, readFileSync, writeFileSync} from "node:fs"
+import {existsSync, readFileSync, renameSync, writeFileSync} from "node:fs"
 import {join} from "node:path"
 import {pathToFileURL} from "node:url"
 import {addressOf, findMizly} from "./address.ts"
@@ -22,7 +22,7 @@ type Kept = {server?: string, lock?: string, bounds?: Rectangle, full?: boolean,
 const file = join(app.getPath("userData"), "mizly.json")
 let kept: Kept = {}
 try { kept = JSON.parse(readFileSync(file, "utf8")) ?? {} } catch {}
-const keep = (more: Kept) => { kept = {...kept, ...more}; try { writeFileSync(file, JSON.stringify(kept)) } catch {} }
+const keep = (more: Kept) => { kept = {...kept, ...more}; try { writeFileSync(file + ".new", JSON.stringify(kept)); renameSync(file + ".new", file) } catch {} }   // in one go, because half a file would lose the key to someone's servers
 
 // On Windows, mpv plays the video. It draws into the window with the frame (host), and the page lies on top of that in a see-through one (win).
 // Elsewhere there's one window, and the page plays the video itself.
@@ -35,10 +35,16 @@ let server = addressOf(kept.server) ?? USUAL, door = "", pace = () => {}
 
 // ---------- going somewhere
 const open = (to = server) => { server = to; if (!ALONE || door) win?.loadURL(door || to + "/").catch(() => {}) }   // did-fail-load below says what went wrong
-/** The key that locks what Mizly keeps on this computer. The system keeps that key, so only this person's account can use it. */
+/** The key that locks what Mizly keeps on this computer. The system keeps that key, so only this person's account can use it. Null if they'd rather close Mizly than lose their servers. */
 function lock() {
+  if (kept.lock) {
+    try { return safeStorage.decryptString(Buffer.from(kept.lock, "base64")) } catch {}
+    // On Linux the keyring can be closed for now. With another key, Mizly would throw the servers away.
+    if (!dialog.showMessageBoxSync({type: "warning", message: "Mizly can't open your sign-ins", buttons: ["Close Mizly", "Start over"], defaultId: 0, cancelId: 0,
+      detail: `This computer keeps the key to them, and didn't give it.${process.platform === "linux" ? " Unlock your keyring, then open Mizly again." : ""} If you start over, you connect your servers again.`})) return null
+    keep({lock: undefined})
+  } else if (existsSync(join(app.getPath("userData"), "mizly/key"))) return ""   // from when this computer had nothing to keep it in
   if (!safeStorage.isEncryptionAvailable()) return ""   // Mizly then keeps one itself
-  try { if (kept.lock) return safeStorage.decryptString(Buffer.from(kept.lock, "base64")) } catch {}
   const key = randomBytes(32).toString("base64")
   keep({lock: safeStorage.encryptString(key).toString("base64")})
   return key
@@ -192,7 +198,9 @@ else {
     session.defaultSession.setPermissionCheckHandler((_, what) => fine.includes(what))
     news = updates(u => { if (win && !win.isDestroyed()) win.webContents.send("own", {name: "update", data: u}) })
     menu(); show()
-    if (ALONE) startMizly(MIZLY, join(app.getPath("userData"), "mizly"), lock(), at => { door = at; open(addressOf(at)!) },
+    const key = ALONE ? lock() : null
+    if (ALONE && key === null) return app.quit()
+    if (key !== null) startMizly(MIZLY, join(app.getPath("userData"), "mizly"), key, at => { door = at; open(addressOf(at)!) },
       why => { dialog.showErrorBox("Mizly couldn't start", why); app.quit() })
   }).catch(e => { dialog.showErrorBox("Mizly couldn't start", String(e)); app.quit() })
   app.on("will-quit", () => { mpv?.quit(); stopMizly() })
