@@ -1,7 +1,7 @@
 {
   "name": "mizly-desktop",
   "productName": "Mizly",
-  "version": "0.6.13",
+  "version": "0.6.14",
   "description": "Mizly for Windows, Mac and Linux",
   "homepage": "https://github.com/Mizlytv/mizly-desktop",
   "author": {
@@ -97,5 +97,11 @@
   "dependencies": {
     "electron-updater": "6.8.11",
     "koffi": "3.5.1"
+  },
+  "overrides": {
+    "tar": "^8.2.3",
+    "semver@7": "^7.8.6",
+    "minimatch@9": "^11.0.30",
+    "minimatch@10": "^11.0.30"
   }
 }
