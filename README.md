@@ -1,6 +1,7 @@
 # Mizly for Windows, Mac and Linux
 
-[Mizly](https://github.com/Mizlytv/Mizly) in a window of its own. It opens `app.mizly.org`, where anyone can make an account. Any other Mizly works too.
+[Mizly](https://github.com/Mizlytv/Mizly) in a window of its own. On Windows and Linux it needs no account and no server: Mizly runs inside the app. You connect Plex, Jellyfin,
+Emby or Silo, and the sign-ins stay on your computer, locked for your account there. **Watch together** makes a room with a code that you send to friends. The Mac app still opens `app.mizly.org`.
 
 ## Install
 
@@ -16,26 +17,17 @@ Download the file for your computer from [Releases](https://github.com/Mizlytv/m
 
 The warnings appear because the app isn't signed with a paid certificate from Microsoft or Apple.
 
-## Mizly Test
-
-[Mizly Test](https://github.com/Mizlytv/mizly-desktop/releases/tag/alone) is the Windows app with Mizly itself inside it. It needs no server and no account: you connect Plex, Jellyfin,
-Emby or Silo, and the sign-ins stay on your computer, locked for your Windows account. It has its own name, settings and updates, and lives next to the usual app.
-Its pages update quietly from GitHub, and are used from the next start. Watch together and other screens aren't in it yet.
-
 ## Good to know
 
-- **Another Mizly:** *Settings, Change Mizly*, or *View, Change address* in the menu. On Windows and Linux, Alt shows the menu.
+- On Windows and Linux, Alt shows the menu.
 - **Windows plays films with [mpv](https://mpv.io)**, like Plex's and Plezy's own apps: 4K HEVC as it is, HDR when Windows has HDR switched on, and all soundtracks and
   subtitles of the file. Dolby Vision films show in their right colors, sent as HDR10 because Windows gives players like this no way to send Dolby Vision itself.
   *Settings, Video playback* has the same choices as Plezy, starting from the same values: HDR, matching the screen's refresh rate and dynamic range, sharper pictures (NVScaler,
   ArtCNN, Anime4K), passthrough of Dolby, Atmos and DTS, channels, loudness and subtitles. *Less film grain* is Mizly's own. How the
   picture is drawn (the curve that fits HDR to a normal screen, and the filters) is set to look like Plex. On Mac and Linux the
   built-in browser engine plays them, as on the website.
-- **Google sign-in** doesn't work inside apps. To get a password for such an account, use *Forgot your password?*.
-- **Updates:** Mizly's pages are always the newest. The Windows app looks for a newer version of itself, fetches it in the background, and installs it when you close it or press
+- **Updates:** Mizly's pages update quietly, and are used from the next start. The Windows app looks for a newer version of itself, fetches it in the background, and installs it when you close it or press
   *Restart to update* in Settings. On Mac and Linux, download it again.
-- An address without `http://` or `https://` in front gets `https`, except for ones at home such as `192.168.1.20:8000`. Over plain `http`, anyone
-  on the same network could read what's sent.
 
 ## Build it yourself
 
@@ -43,6 +35,7 @@ With Node 24:
 
 ```sh
 npm ci
+npm run server # fetches Mizly itself, which goes inside
 npm start      # opens the app
 npm test       # uses the real app against a small stand-in for Mizly
 npm run pack   # makes the installer for this computer, in release/
@@ -58,7 +51,7 @@ npm run pack   # makes the installer for this computer, in release/
 - `src/near.ts`: finds Emby, Jellyfin and Silo on the same network
 - `src/update.ts`: updates of the Windows app, from this repository's releases
 - `src/address.ts`: which addresses are accepted, and whether Mizly answers there. The same file as in the Android app
-- `src/server.ts`, `scripts/get-server.ts`, `alone.json`: Mizly Test, which runs [Mizly](https://github.com/Mizlytv/Mizly) by itself. `npm run server` fetches that, `npm run test-alone` tests it
+- `src/server.ts`, `scripts/get-server.ts`: run [Mizly](https://github.com/Mizlytv/Mizly) inside the app. `npm run server` fetches that, and `npm run test-alone` tests it
 - `page/`: the screen that asks for an address
 
 Mizly's page gets no access to the computer: it runs in Chromium's sandbox, without Node, and links to other sites open in your browser.
