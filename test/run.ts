@@ -169,6 +169,7 @@ try {
     await change("shader", "anime4k_Fast_B"); await load(); await green("sharper")   // within 8 s, from black
     await page.waitForFunction(() => "screen-hz" in (window as any).heard)
     await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setFullScreen(false))
+    for (let n = 0; n < 50 && !/Anime4K/.test(readFileSync(LOG, "utf8")); n++) await page.waitForTimeout(100)   // mpv can show the film before it writes this down
     const log = readFileSync(LOG, "utf8"); assert.match(log, /Anime4K/, "the filter isn't there"); assert.doesNotMatch(log, /Failed (creating pass|compiling)|error: /, log.match(/.*(Failed (creating pass|compiling)|error: ).*/)?.[0])
   })
   // Gray with heavy film grain, made by test/grain.py. Without the filter its grain measures 10 or more.
