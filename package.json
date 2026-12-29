@@ -1,7 +1,7 @@
 {
   "name": "mizly-desktop",
   "productName": "Mizly",
-  "version": "0.6.14",
+  "version": "0.8.0",
   "description": "Mizly for Windows, Mac and Linux",
   "homepage": "https://github.com/Mizlytv/mizly-desktop",
   "author": {
@@ -20,7 +20,6 @@
     "pack": "npm run build && electron-builder --publish never",
     "server": "node scripts/get-server.ts",
     "test-alone": "npm run build && node test/alone.ts",
-    "pack-alone": "npm run build && electron-builder --publish never --config alone.json",
     "pack-store": "npm run build && electron-builder --publish never --config store.mjs"
   },
   "devDependencies": {
@@ -63,6 +62,10 @@
         {
           "from": "shaders",
           "to": "shaders"
+        },
+        {
+          "from": "vendor/server",
+          "to": "server"
         }
       ]
     },
@@ -91,7 +94,13 @@
       ],
       "category": "AudioVideo",
       "syncDesktopName": true,
-      "synopsis": "Watch your Plex, Jellyfin, Emby and Silo"
+      "synopsis": "Watch your Plex, Jellyfin, Emby and Silo",
+      "extraResources": [
+        {
+          "from": "vendor/server",
+          "to": "server"
+        }
+      ]
     }
   },
   "dependencies": {

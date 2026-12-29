@@ -18,6 +18,7 @@ jobs:
         with: {node-version: 24, cache: npm, architecture: x64}
       - run: npm ci
       - run: npm run mpv
+      - run: npm run server
       - run: npm run pack-store
       # The Store signs it. To install it here, a copy gets a signature that only this machine trusts.
       - shell: powershell
@@ -38,7 +39,10 @@ jobs:
       # The Windows 11 machine is an ARM one without a graphics card, so what a film looks like there says nothing. It proves that the package installs and opens.
       - if: matrix.os == 'windows-2025'
         run: node test/run.ts
-        env: {MIZLY_STORE: 1, PICTURES: 1}
+        env: {MIZLY_STORE: 1, PICTURES: 1, MIZLY_SERVER: none}
+      - if: matrix.os == 'windows-2025'
+        run: node test/alone.ts
+        env: {PICTURES: 1}
       - uses: actions/upload-artifact@v7
         if: always()
         with: {name: "pictures-${{matrix.os}}", path: "test/pictures/*.png"}

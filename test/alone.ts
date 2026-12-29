@@ -1,4 +1,4 @@
-// The app with Mizly inside it, against a small stand-in for Jellyfin: npm run test-alone. MIZLY_APP=release-alone/… tests the packed app.
+// The app with Mizly inside it, against a small stand-in for Jellyfin: npm run test-alone. MIZLY_APP=release/… tests the packed app.
 import assert from "node:assert/strict"
 import {mkdirSync, mkdtempSync, readFileSync, readdirSync} from "node:fs"
 import {createServer} from "node:http"
