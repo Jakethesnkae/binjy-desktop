@@ -46,9 +46,9 @@ const heading = (text: string) => page.waitForFunction(t => document.querySelect
 const shot = async (name: string) => { if (pictures) await page.screenshot({path: `${pictures}/${process.platform}-${name}.png`}).catch(() => {}) }   // some build machines can't
 const step = async (what: string, run: () => Promise<unknown>) => { await run(); console.log("ok", what) }
 
-// On Windows the app brings mpv. Elsewhere MIZLY_MPV can point to one, to test the same thing.
-const OWN = process.env.MIZLY_MPV ??= process.platform === "win32" && (PACKED || existsSync("vendor/mpv/mpv.exe")) ? PACKED ? join(PACKED, "../resources/mpv/mpv.exe") : join(process.cwd(), "vendor/mpv/mpv.exe") : ""
-if (!OWN || PACKED && process.platform === "win32") delete process.env.MIZLY_MPV   // the packed app has to find its own
+// The app brings mpv on Windows and Linux. MIZLY_MPV can point to another one.
+const MPV = resolve(PACKED ? join(PACKED, "../resources/mpv") : "vendor/mpv", process.platform === "win32" ? "mpv.exe" : "mpv"), OWN = process.env.MIZLY_MPV ??= existsSync(MPV) ? MPV : ""
+if (!OWN || PACKED) delete process.env.MIZLY_MPV   // the packed app has to find its own
 const LOG = join(mkdtempSync(join(tmpdir(), "mizly-log-")), "mpv.log")
 if (OWN) process.env.MIZLY_MPV_MORE = (process.env.MIZLY_MPV_MORE ?? "--ao=null") + " --log-file=" + LOG   // build machines have no sound card
 /** What is really on the screen, at a place in the window from 0 to 1: how much red, green and blue. */

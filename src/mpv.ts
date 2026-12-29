@@ -4,12 +4,16 @@ import {randomUUID} from "node:crypto"
 import {connect, type Socket} from "node:net"
 import {tmpdir} from "node:os"
 import {join} from "node:path"
+import {certificates} from "./linux.ts"
 import {mpvOf, shadersOf, type Values} from "./settings.ts"
 
 type Told = (what: {name: string, data?: unknown}) => void
 const WATCHED = ["time-pos", "duration", "demuxer-cache-time", "eof-reached", "paused-for-cache", "video-params", "video-target-params", "audio-out-params", "audio-codec-name", "hwdec-current", "estimated-vf-fps", "container-fps", "frame-drop-count", "current-tracks/video/dolby-vision-profile", "current-ao", "audio-device-list",
   ...["video-codec", "video-bitrate", "audio-params", "audio-bitrate", "decoder-frame-drop-count", "display-fps", "avsync", "cache-speed"]]   // only for the performance overlay
 const QUICK = ["avsync", "cache-speed", "estimated-vf-fps", "video-bitrate", "audio-bitrate"]   // change with every frame, but nobody reads that fast
+
+// The mpv for Linux is built without scripts, and doesn't check a server's certificate by itself. Without a graphics card it draws slowly, instead of not at all.
+const OWN = process.platform === "win32" ? ["--load-scripts=no", "--ytdl=no", "--osc=no"] : ["--tls-verify=yes", ...(certificates ? [`--tls-ca-file=${certificates}`] : []), "--gpu-sw=yes"]
 
 // Electron keeps an empty layer in every window, and Windows puts mpv's window underneath it. This lifts mpv's to the top.
 const lift = process.platform !== "win32" ? () => {} : await import("koffi").then(({default: koffi}) => {
@@ -28,7 +32,7 @@ export class Mpv {
     if (this.run) return
     const pipe = process.platform === "win32" ? `\\\\.\\pipe\\mizly-${randomUUID()}` : join(tmpdir(), `mizly-${randomUUID()}`)
     // Nothing from the person's own mpv, no scripts, no keys or pictures of its own, and playlists can't lead to files on this computer.
-    const run = this.run = spawn(this.program, ["--no-config", "--load-scripts=no", "--ytdl=no", "--osc=no", "--osd-level=0", "--input-default-bindings=no", "--input-vo-keyboard=no", "--input-cursor=no", "--cursor-autohide=no", "--no-terminal",
+    const run = this.run = spawn(this.program, ["--no-config", ...OWN, "--osd-level=0", "--input-default-bindings=no", "--input-vo-keyboard=no", "--input-cursor=no", "--cursor-autohide=no", "--no-terminal",
       "--load-unsafe-playlists=no", "--audio-display=no", "--idle=yes", "--force-window=yes", "--keep-open=yes", "--vo=gpu-next", "--cache=yes", "--demuxer-max-bytes=400MiB", "--demuxer-max-back-bytes=150MiB", "--network-timeout=20",
       // As in Plex: colors a screen can't show are cut off. mpv's own way bends them back, which turns strong greens and teals a little gray.
       // As in Silo: one brightness for the whole film. Measured scene by scene, a window in a dark room is as bright as the screen gets.

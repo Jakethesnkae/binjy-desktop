@@ -1,7 +1,7 @@
 {
   "name": "mizly-desktop",
   "productName": "Mizly",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "description": "Mizly for Windows, Mac and Linux",
   "homepage": "https://github.com/Mizlytv/mizly-desktop",
   "author": {
@@ -16,6 +16,7 @@
     "build": "tsc",
     "start": "npm run build && electron .",
     "mpv": "node scripts/get-mpv.ts",
+    "mpv-linux": "bash scripts/build-mpv.sh vendor/mpv",
     "test": "npm run build && node test/run.ts",
     "pack": "npm run build && electron-builder --publish never",
     "server": "node scripts/get-server.ts",
@@ -96,6 +97,14 @@
       "syncDesktopName": true,
       "synopsis": "Watch your Plex, Jellyfin, Emby and Silo",
       "extraResources": [
+        {
+          "from": "vendor/mpv",
+          "to": "mpv"
+        },
+        {
+          "from": "shaders",
+          "to": "shaders"
+        },
         {
           "from": "vendor/server",
           "to": "server"

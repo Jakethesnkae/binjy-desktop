@@ -8,13 +8,13 @@ import {tmpdir} from "node:os"
 import {join, resolve} from "node:path"
 import {_electron, type ElectronApplication, type Page} from "playwright"
 
-const WINDOWS = process.platform === "win32"   // there mpv plays, and elsewhere the page does
-const film = {Id: "f1", Type: "Movie", Name: "Harbor Lights", ProductionYear: 2021, RunTimeTicks: 6e8, UserData: {}, MediaSources: [{Id: "f1", Container: "mkv", SupportsDirectPlay: true, MediaStreams: [{Type: "Video", Codec: WINDOWS ? "hevc" : "h264", Width: 640, Height: 360, Index: 0}]}]}
+const WINDOWS = process.platform === "win32", OWN = WINDOWS || !!process.env.DESKTOP   // whether mpv has to play, or the page: on Linux that takes a desktop that blends windows (test/desktop.sh)
+const film = {Id: "f1", Type: "Movie", Name: "Harbor Lights", ProductionYear: 2021, RunTimeTicks: 6e8, UserData: {}, MediaSources: [{Id: "f1", Container: "mkv", SupportsDirectPlay: true, MediaStreams: [{Type: "Video", Codec: OWN ? "hevc" : "h264", Width: 640, Height: 360, Index: 0}]}]}
 const asked: string[] = []
 const jellyfin = createServer((q, r) => {
   const {pathname: at, searchParams: s} = new URL(q.url!, "http://x"), say = (d: unknown) => { r.setHeader("Content-Type", "application/json"); r.end(JSON.stringify(d)) }
   asked.push(at); q.resume()
-  if (at.endsWith("/stream")) { const f = readFileSync(WINDOWS ? "test/film.mkv" : "test/sdr.mkv"), [, from] = q.headers.range?.match(/bytes=(\d+)-/) ?? []; r.writeHead(from ? 206 : 200, {"Accept-Ranges": "bytes", "Content-Length": f.length - Number(from ?? 0), ...(from && {"Content-Range": `bytes ${from}-${f.length - 1}/${f.length}`})}); return r.end(f.subarray(Number(from ?? 0))) }
+  if (at.endsWith("/stream")) { const f = readFileSync(OWN ? "test/film.mkv" : "test/sdr.mkv"), [, from] = q.headers.range?.match(/bytes=(\d+)-/) ?? []; r.writeHead(from ? 206 : 200, {"Accept-Ranges": "bytes", "Content-Length": f.length - Number(from ?? 0), ...(from && {"Content-Range": `bytes ${from}-${f.length - 1}/${f.length}`})}); return r.end(f.subarray(Number(from ?? 0))) }
   if (at === "/System/Info/Public") return say({ServerName: "Den", Version: "10.11", Id: "a".repeat(32)})
   if (at.endsWith("AuthenticateByName")) return say({AccessToken: "secret-token", User: {Id: "u1", Name: "jake"}})
   if (at === "/UserViews") return say({Items: [{Name: "Movies", Id: "m", CollectionType: "movies"}]})
@@ -46,7 +46,8 @@ try {
     for (const [n, v] of [`127.0.0.1:${(jellyfin.address() as AddressInfo).port}`, "jake", "pw"].entries()) await page.fill(`main form input >> nth=${n}`, v)
     await page.click("main form button.main"); await poster(); await shot("home")
   })
-  await step("plays a film", async () => {
+  await step(`plays a film with ${OWN ? "mpv" : "the page's own player"}`, async () => {
+    assert.equal(await page.evaluate("!!window.mizlyPlayer?.settings"), OWN)
     await page.click("section .row .card"); await page.click(".hero .main")
     await until("played", () => page.evaluate("video.currentTime > .5 && !video.paused")); await shot("film")
     console.log("  ", await page.evaluate("$('how').textContent")); await page.evaluate("closePlayer()")
