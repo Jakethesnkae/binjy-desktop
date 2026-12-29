@@ -30,7 +30,8 @@ jobs:
         run: docker run --rm -v "$PWD:/app" -w /app ubuntu:22.04 bash scripts/build-mpv.sh vendor/mpv
       - if: runner.os == 'Linux'
         run: |
-          sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends openbox xcompmgr
+          sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends openbox xcompmgr libpulse0 libegl1 libgl1-mesa-dri
+          vendor/mpv/mpv --version
           PICTURES=1 xvfb-run -a -s "-screen 0 1600x1000x24" test/desktop.sh npm test
       - if: runner.os != 'Linux'
         shell: bash
