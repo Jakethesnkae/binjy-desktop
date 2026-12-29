@@ -1,6 +1,7 @@
 // The app with Mizly inside it, against a small stand-in for Jellyfin: npm run test-alone. MIZLY_APP=release/… tests the packed app.
 import assert from "node:assert/strict"
-import {mkdirSync, mkdtempSync, readFileSync, readdirSync} from "node:fs"
+import {spawn} from "node:child_process"
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from "node:fs"
 import {createServer} from "node:http"
 import type {AddressInfo} from "node:net"
 import {tmpdir} from "node:os"
@@ -28,8 +29,9 @@ const PACKED = process.env.MIZLY_APP && resolve(process.env.MIZLY_APP), data = m
 if (!PACKED) process.env.MIZLY_SERVER ??= resolve("vendor/server", WINDOWS ? "mizly.exe" : "mizly")
 process.env.MIZLY_PAGES = `http://127.0.0.1:${(jellyfin.address() as AddressInfo).port}/pages.zip`; process.env.MIZLY_MPV_MORE ??= "--ao=null"
 let app: ElectronApplication, page: Page
+const args = [...(PACKED ? [] : ["."]), "--user-data-dir=" + data, "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1", ...(process.env.CI && process.platform === "linux" || process.getuid?.() === 0 ? ["--no-sandbox"] : [])]
 const start = async () => {
-  app = await _electron.launch({executablePath: PACKED, args: [...(PACKED ? [] : ["."]), "--user-data-dir=" + data, "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1", ...(process.env.CI && process.platform === "linux" || process.getuid?.() === 0 ? ["--no-sandbox"] : [])]})
+  app = await _electron.launch({executablePath: PACKED, args})
   page = await app.firstWindow(); page.setDefaultTimeout(30000)
 }
 const shot = async (name: string) => { if (process.env.PICTURES) { mkdirSync("test/pictures", {recursive: true}); await page.screenshot({path: `test/pictures/${process.platform}-alone-${name}.png`}).catch(() => {}) } }
@@ -60,4 +62,13 @@ try {
     await poster()
   })
   await step("asks for newer pages by itself", () => until("asked", () => asked.includes("/pages.zip")))
+  // As if the servers were locked with a key from the keyring, and that is closed now. Mizly asks first, so nothing may change.
+  if (process.platform === "linux") await step("keeps the servers while the keyring is closed", async () => {
+    await app.close()
+    const kept = join(data, "mizly.json"), servers = join(data, "mizly/device.bin"), before = readFileSync(servers)
+    writeFileSync(kept, JSON.stringify({...JSON.parse(readFileSync(kept, "utf8")), lock: "bm8="})); rmSync(join(data, "mizly/key"))
+    const again = spawn(PACKED || (await import("electron")).default as unknown as string, args, {stdio: "ignore"})
+    await new Promise(ok => setTimeout(ok, 6000)); again.kill("SIGKILL")
+    assert.ok(readFileSync(servers).equals(before)); assert.ok(!existsSync(servers + ".old"))
+  })
 } catch (e) { await shot("failed"); console.log("why", await page!.evaluate("[!!window.mizlyPlayer, own, video.error?.message, logs.slice(-6)]").catch(String)); console.log(await page!.evaluate(() => document.body.innerText).catch(() => "")); throw e } finally { await app!?.close().catch(() => {}); jellyfin.close(); jellyfin.closeAllConnections() }
