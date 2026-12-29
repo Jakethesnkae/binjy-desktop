@@ -12,12 +12,15 @@ import {hdrOf} from "../src/hdr.ts"
 import {rateFor, speedOf} from "../src/rate.ts"
 import {mpvOf, SETTINGS, shadersOf, valuesOf} from "../src/settings.ts"
 
+const FILMS = ["film", "dolby-vision", "dolby-vision-8", "colors", "teal", "window", "grain", "scenes", "sdr"]
 const listen = (mizly: boolean, port = 0) => new Promise<Server>(ok => {
   const s = createServer((q, r) => {
     if (q.url === "/api/auth/options") { r.setHeader("Content-Type", "application/json"); return r.end(mizly ? `{"setup":false}` : "{}") }
-    if (q.url === "/missing" || q.url?.endsWith(".mkv") && !/Chrome.*MizlyDesktop/.test(q.headers["user-agent"] ?? "")) { r.statusCode = 403; return r.end() }
-    if (/^\/(film|dolby-vision|dolby-vision-8|colors|teal|window|grain|scenes|sdr)\.mkv$/.test(q.url ?? "")) {
-      const film = readFileSync("test" + q.url), [, from] = q.headers.range?.match(/bytes=(\d+)-/) ?? []
+    const by = q.headers["user-agent"] ?? ""
+    if (q.url === "/missing" || q.url?.endsWith(".mkv") && !(by.includes("Chrome") && by.includes("MizlyDesktop"))) { r.statusCode = 403; return r.end() }
+    const name = FILMS.find(f => q.url === `/${f}.mkv`)
+    if (name) {
+      const film = readFileSync(`test/${name}.mkv`), [, from] = q.headers.range?.match(/bytes=(\d+)-/) ?? []
       r.writeHead(from ? 206 : 200, {"Content-Type": "video/x-matroska", "Accept-Ranges": "bytes", "Content-Length": film.length - Number(from ?? 0), ...(from && {"Content-Range": `bytes ${from}-${film.length - 1}/${film.length}`})})
       return r.end(film.subarray(Number(from ?? 0)))
     }
