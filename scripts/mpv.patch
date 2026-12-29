@@ -1,0 +1,12 @@
+diff --git a/video/out/vo.c b/video/out/vo.c
+index c90a55c..71e9975 100644
+--- a/video/out/vo.c
++++ b/video/out/vo.c
+@@ -1209,6 +1209,7 @@ static MP_THREAD_VOID vo_thread(void *ptr)
+                 mp_mutex_unlock(&in->lock);
+             }
+             wakeup_core(vo);
++            continue; // the wait above may have used up a wakeup, so look again before sleeping
+         }
+ 
+         wait_vo(vo, wait_until);

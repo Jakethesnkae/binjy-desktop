@@ -1,5 +1,6 @@
 // Mizly in a window of its own. Apart from asking for its address, everything on screen is Mizly's own page.
 import {app, BaseWindow, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, safeStorage, screen, session, shell, type MenuItemConstructorOptions, type Rectangle} from "electron"
+import {spawn} from "node:child_process"
 import {randomBytes} from "node:crypto"
 import {existsSync, readFileSync, renameSync, writeFileSync} from "node:fs"
 import {join} from "node:path"
@@ -36,6 +37,13 @@ if (WAYLAND && LAYERS) {   // there, one program can't draw into another's windo
 const SHADERS = ["../shaders", "shaders"].map(at => join(app.getAppPath(), at)).find(f => existsSync(join(f, "grain.glsl"))) ?? ""   // next to the packed app, or in this folder
 // With Mizly itself next to it, the app needs no server anywhere: it runs that, and shows its page.
 const MIZLY = process.env.MIZLY_SERVER ?? join(process.resourcesPath, "server", process.platform === "win32" ? "mizly.exe" : "mizly"), ALONE = existsSync(MIZLY)
+const CONF = join(app.getPath("userData"), "mpv.conf")   // for people who know mpv
+/** Opens it in a text editor, and makes it first if it isn't there. */
+function openConf() {
+  if (!existsSync(CONF)) writeFileSync(CONF, readFileSync(join(app.getAppPath(), "page/mpv.conf")))
+  if (process.platform === "win32") spawn("notepad.exe", [CONF], {detached: true, stdio: "ignore"}).on("error", () => shell.showItemInFolder(CONF)).unref()   // Windows has no program for .conf files
+  else void shell.openPath(CONF).then(why => { if (why) shell.showItemInFolder(CONF) })
+}
 let win: BrowserWindow | null = null, host: BaseWindow | null = null, mpv: Mpv | null = null, news: Updates | null = null
 let server = addressOf(kept.server) ?? USUAL, door = "", pace = () => {}
 
@@ -149,7 +157,7 @@ function layers(host: BaseWindow, win: BrowserWindow) {
   }
   pace = () => { clearTimeout(later); later = setTimeout(() => { turn = turn.then(follow).catch(() => {}) }, full() && !fps ? 5000 : 0) }
   for (const e of ["enter-full-screen", "leave-full-screen"] as const) host.on(e as "resize", () => pace())
-  mpv = new Mpv(PLAYER, id, what => { tell(what); if (what.name === "container-fps") { fps = Number(what.data) || 0; pace() } if (what.name === "video-params" && what.data) { bright = /pq|hlg/.test((what.data as {gamma?: string}).gamma ?? ""); pace() } }, valuesOf(kept.player), SHADERS, join(app.getPath("userData"), "mpv"), app.userAgentFallback, process.env.MIZLY_MPV_MORE?.split(" "))
+  mpv = new Mpv(PLAYER, id, what => { tell(what); if (what.name === "container-fps") { fps = Number(what.data) || 0; pace() } if (what.name === "video-params" && what.data) { bright = /pq|hlg/.test((what.data as {gamma?: string}).gamma ?? ""); pace() } }, valuesOf(kept.player), SHADERS, join(app.getPath("userData"), "mpv"), app.userAgentFallback, CONF, process.env.MIZLY_MPV_MORE?.split(" "))
   win.webContents.on("did-start-navigation", e => { if (e.isMainFrame && !e.isSameDocument) mpv?.stop() })
   fit()
 }
@@ -165,6 +173,7 @@ ipcMain.handle("carry", (e, o) => trusted(e) && o ? carry(o) : {status: 0})
 ipcMain.on("own", (e, what: string, o: any) => {
   if (!trusted(e) || !mpv) return
   if (what === "stop") mpv.stop()
+  if (what === "conf") openConf()
   if (what === "update") o === "install" ? news?.install() : news?.look()
   if (what === "load" && web(o?.url)) mpv.load(web(o.url), Number(o.start) || 0, o.pick ? {audio: Number(o.pick.audio) || 0, sub: Number(o.pick.sub) || 0} : null, web(o.subs))
   if (what === "change") {

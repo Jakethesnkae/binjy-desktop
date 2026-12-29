@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds mpv for the Linux app from the mpv project's own source, because there is no official mpv for Linux: bash scripts/build-mpv.sh OUT
+# Builds mpv for the Linux app from the mpv project's own source with one bug fixed (mpv.patch), because there is no official mpv for Linux: bash scripts/build-mpv.sh OUT
 # The same version as in the Windows app. On an older system, such as in Docker's ubuntu:22.04, the result also runs on newer ones.
 set -euo pipefail
 MPV=v0.42.0 FFMPEG=n8.1.2 PLACEBO=v7.387.0 ASS=0.17.5 NVIDIA=n13.0.19.1 VA=2.24.1 DAV1D=1.5.3
@@ -24,7 +24,7 @@ get ffmpeg FFmpeg/FFmpeg $FFMPEG
 get placebo haasn/libplacebo $PLACEBO; make_ placebo -Dvulkan=disabled -Dopengl=enabled -Ddemos=false -Dtests=false -Dlcms=disabled
 sed -i 's/^Libs:.*/& -lstdc++/' "$ROOT/lib/pkgconfig/libplacebo.pc" # its number conversion is C++, which a static library doesn't say
 get ass libass/libass $ASS; make_ ass
-get mpv mpv-player/mpv $MPV
+get mpv mpv-player/mpv $MPV; git -C mpv apply "$HERE/mpv.patch"   # without it, a film can stand still for 10 seconds on X11 when the kind of picture changes
 make_ mpv -Dbuild-date=false -Dlua=disabled -Djavascript=disabled -Dcplugins=disabled -Dmanpage-build=disabled -Dlibavdevice=disabled -Dwayland=disabled -Ddrm=disabled -Dvulkan=disabled -Dpipewire=disabled -Djack=disabled \
   -Dx11=enabled -Degl-x11=enabled -Dvaapi=enabled -Dcuda-hwaccel=enabled -Dcuda-interop=enabled -Dpulse=enabled -Dalsa=enabled
 
@@ -36,7 +36,7 @@ done
 patchelf --set-rpath '$ORIGIN/lib' "$OUT/mpv"
 cp mpv/LICENSE.GPL "$OUT"
 cat >"$OUT/SOURCE.txt" <<S
-mpv ${MPV#v}, built by Mizly from unchanged source with scripts/build-mpv.sh in https://github.com/Mizlytv/mizly-desktop
+mpv ${MPV#v}, built by Mizly with scripts/build-mpv.sh and one bug fix, scripts/mpv.patch, in https://github.com/Mizlytv/mizly-desktop
 It is a program of its own under the license in LICENSE.GPL. Its source code, and that of what is built into it:
 https://github.com/mpv-player/mpv/tree/$MPV
 https://github.com/FFmpeg/FFmpeg/tree/$FFMPEG

@@ -1,6 +1,6 @@
 // Uses the real app against a small stand-in for Mizly: npm test. With PICTURES=1 it also keeps what it saw. MIZLY_APP=release/… tests the packed app, and MIZLY_STORE=1 says it's the one for the Store.
 import assert from "node:assert/strict"
-import {existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync} from "node:fs"
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs"
 import {createSocket} from "node:dgram"
 import {PLEX, SILO} from "../src/near.ts"
 import {createServer, type Server} from "node:http"
@@ -10,7 +10,7 @@ import {join, resolve} from "node:path"
 import {_electron, type ElectronApplication, type Page} from "playwright"
 import {hdrOf} from "../src/hdr.ts"
 import {rateFor, speedOf} from "../src/rate.ts"
-import {mpvOf, SETTINGS, shadersOf, valuesOf} from "../src/settings.ts"
+import {mpvOf, namedIn, SETTINGS, shadersOf, valuesOf} from "../src/settings.ts"
 
 const FILMS = ["film", "dolby-vision", "dolby-vision-8", "colors", "teal", "window", "grain", "scenes", "sdr"]
 const listen = (mizly: boolean, port = 0) => new Promise<Server>(ok => {
@@ -67,6 +67,10 @@ await step("keeps only settings that exist", async () => {
   assert.equal(mpvOf({...start, passthrough: true})["audio-spdif"], "ac3,eac3,dts-hd,truehd"); assert.equal(mpvOf({...start, passthrough: true, channels: "stereo"})["audio-spdif"], "")
   assert.equal(mpvOf({...start, back: 100, backColor: "#102030"})["sub-back-color"], "#ff102030")
   for (const [id] of SETTINGS.find(s => s.name === "shader")!.choices!) for (const f of shadersOf(id)) assert.ok(existsSync(`shaders/${f}.glsl`), f)
+})
+await step("knows what someone's own mpv.conf sets", async () => {
+  assert.deepEqual([...namedIn("\uFEFF# a=1\nno-deband\n  --scale = x # y\r\nglsl-shader=a\nvf=\nsub-outline-size=2\n[hdr]\nhwdec=no")], ["deband", "scale", "glsl-shaders", "vf", "sub-border-size"])
+  assert.equal(namedIn(readFileSync("page/mpv.conf", "utf8")).size, 0)   // the file it starts with changes nothing
 })
 await step("picks the screen's speed for a film", async () => {
   const usual = [24, 23, 30, 29, 50, 59, 60, 100, 119, 120]
@@ -230,6 +234,21 @@ try {
   if (OWN && !process.env.MIZLY_MPV_MORE!.includes("--vo=x11")) await step("shows a plain SDR film exactly as it is", async () => {
     const {all, kind} = await patches("/sdr.mkv"), want = [[230, 200, 180], [200, 140, 110], [150, 30, 25], [128, 128, 128], [40, 40, 40], [30, 160, 60], [30, 60, 180], [235, 235, 235]], off = Math.max(...all.flat().map((v, n) => Math.abs(v - want.flat()[n])))
     assert.equal(kind.gamma, "bt.1886"); assert.ok(off <= 4, `up to ${off} different`)
+  })
+  if (OWN) await step("someone's own mpv.conf wins, and a mistake in it stops nothing", async () => {
+    const conf = join(data, "mpv.conf"), play = async () => {
+      await page.evaluate(() => { const w = window as any; w.heard = {}; w.mizlyPlayer.set("pause", false); w.mizlyPlayer.load({url: location.origin + "/sdr.mkv", start: 0}) })
+      await page.waitForFunction(() => (window as any).heard["time-pos"] > .5); return readFileSync(LOG, "utf8")
+    }
+    writeFileSync(conf, "nonsense=1\nscale=bilinear\nhwdec=no\nvf=\nidle=no\n")
+    const log = await play(), white = (await colors())[7]
+    assert.match(log, /'scale' = 'bilinear'/); assert.doesNotMatch(log, /Set property: (hwdec|vf)=/); assert.match(log, /Set property: deinterlace=/); assert.ok(Math.min(...white) > 200, `the film's last patch is ${white}`)
+    rmSync(conf); assert.doesNotMatch(await play(), /bilinear/)
+    if (process.platform !== "win32") {   // there it opens Notepad
+      await app.evaluate(({shell}) => { shell.openPath = async (f: string) => { (globalThis as any).outside.push(f); return "" } })
+      await page.evaluate(() => (window as any).mizlyPlayer.conf()); await page.waitForTimeout(300)
+      assert.deepEqual(await outside(), [conf]); assert.equal(readFileSync(conf, "utf8"), readFileSync("page/mpv.conf", "utf8"))
+    }
   })
   if (OWN) await step("mpv takes every setting", async () => {
     await page.evaluate(() => { const p = (window as any).mizlyPlayer; for (const s of p.settings.list) p.change(s.name, s.choices ? s.choices.at(-1)[0] : typeof s.value === "boolean" ? !s.value : typeof s.value === "number" ? s.range[1] : "#102030"); p.change("shader", "none") })

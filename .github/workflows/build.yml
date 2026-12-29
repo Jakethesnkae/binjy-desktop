@@ -25,7 +25,7 @@ jobs:
       - if: runner.os == 'Linux'
         id: mpv
         uses: actions/cache@v6
-        with: {path: vendor/mpv, key: "mpv-${{hashFiles('scripts/build-mpv.sh')}}"}
+        with: {path: vendor/mpv, key: "mpv-${{hashFiles('scripts/build-mpv.sh', 'scripts/mpv.patch')}}"}
       - if: runner.os == 'Linux' && steps.mpv.outputs.cache-hit != 'true'
         run: mkdir -p vendor && docker run --rm -v "$PWD:/app" -w /app ubuntu:22.04 bash scripts/build-mpv.sh vendor/mpv
       - if: runner.os == 'Linux'

@@ -1,11 +1,12 @@
 // Runs mpv as a program of its own, drawing into the app's window, and passes on what the page asks and what mpv tells.
 import {spawn, type ChildProcess} from "node:child_process"
 import {randomUUID} from "node:crypto"
+import {readFileSync} from "node:fs"
 import {connect, type Socket} from "node:net"
 import {tmpdir} from "node:os"
 import {join} from "node:path"
 import {certificates} from "./linux.ts"
-import {mpvOf, shadersOf, type Values} from "./settings.ts"
+import {mpvOf, namedIn, shadersOf, type Values} from "./settings.ts"
 
 type Told = (what: {name: string, data?: unknown}) => void
 const WATCHED = ["time-pos", "duration", "demuxer-cache-time", "eof-reached", "paused-for-cache", "video-params", "video-target-params", "audio-out-params", "audio-codec-name", "hwdec-current", "estimated-vf-fps", "container-fps", "frame-drop-count", "current-tracks/video/dolby-vision-profile", "current-ao", "audio-device-list",
@@ -26,20 +27,25 @@ const lift = process.platform !== "win32" ? () => {} : await import("koffi").the
 export class Mpv {
   private run: ChildProcess | null = null; private line: Socket | null = null; private waiting: string[] = []; private kept = new Map<string, unknown>(); private subs = ""; private toldAt = 0; private lately = new Map<string, number>(); private playing = false; private why = ""
   private film = false; private shown = ""; private white: unknown = "auto"; private dolby = 0; private vivid = false; private filter = ""; private silent = false   // whether this film is HDR, its Dolby Vision profile, whether the screen shows HDR, and whether there are no speakers
-  constructor(private program: string, private window: string, private tell: Told, private values: Values, private shaders: string, private cache: string, private agent: string, private more: string[] = []) {}
+  constructor(private program: string, private window: string, private tell: Told, private values: Values, private shaders: string, private cache: string, private agent: string, private conf: string, private more: string[] = []) {}
+  private own = ""; private theirs = new Set<string>()   // the person's own mpv.conf as it was when mpv started, and what it sets
+  private read() { try { return readFileSync(this.conf, "utf8") } catch { return "" } }
+
 
   private start() {
     if (this.run) return
     const pipe = process.platform === "win32" ? `\\\\.\\pipe\\mizly-${randomUUID()}` : join(tmpdir(), `mizly-${randomUUID()}`)
     // Nothing from the person's own mpv, no scripts, no keys or pictures of its own, and playlists can't lead to files on this computer.
-    const run = this.run = spawn(this.program, ["--no-config", ...OWN, "--osd-level=0", "--input-default-bindings=no", "--input-vo-keyboard=no", "--input-cursor=no", "--cursor-autohide=no", "--no-terminal",
-      "--load-unsafe-playlists=no", "--audio-display=no", "--idle=yes", "--force-window=yes", "--keep-open=yes", "--vo=gpu-next", "--cache=yes", "--demuxer-max-bytes=400MiB", "--demuxer-max-back-bytes=150MiB", "--network-timeout=20",
+    this.own = this.read(); this.theirs = namedIn(this.own)
+    const run = this.run = spawn(this.program, ["--no-config", ...OWN, "--osd-level=0", "--audio-display=no", "--vo=gpu-next", "--cache=yes", "--demuxer-max-bytes=400MiB", "--demuxer-max-back-bytes=150MiB", "--network-timeout=20",
       // As in Plex: colors a screen can't show are cut off. mpv's own way bends them back, which turns strong greens and teals a little gray.
       // As in Silo: one brightness for the whole film. Measured scene by scene, a window in a dark room is as bright as the screen gets.
       // As Plezy has it: HDR the way mpv does it, black is really black, and subtitles as their file has them.
       "--tone-mapping=bt.2390", "--hdr-compute-peak=no", "--gamut-mapping-mode=clip", "--scale=spline36", "--cscale=spline36", "--dscale=lanczos", "--dscale-blur=0.9", "--dither=fruit", "--target-contrast=inf", "--sub-ass-override=no", "--audio-fallback-to-null=yes",
       `--user-agent=${this.agent}`,   // some servers turn away what isn't a browser
-      "--audio-client-name=Mizly", `--gpu-shader-cache-dir=${this.cache}`, `--wid=${this.window}`, `--input-ipc-server=${pipe}`, ...this.more], {stdio: "ignore", windowsHide: true})
+      "--audio-client-name=Mizly", `--gpu-shader-cache-dir=${this.cache}`,
+      ...(this.own ? [`--include=${this.conf}`] : []),   // wins over all of the above. A mistake in it costs only that line. What follows, the app can't do without.
+      "--input-default-bindings=no", "--input-vo-keyboard=no", "--input-cursor=no", "--cursor-autohide=no", "--no-terminal", "--load-unsafe-playlists=no", "--idle=yes", "--force-window=yes", "--keep-open=yes", `--wid=${this.window}`, `--input-ipc-server=${pipe}`, ...this.more], {stdio: "ignore", windowsHide: true})
     const gone = () => { if (this.run !== run) return; this.run = null; this.line?.destroy(); this.line = null; this.waiting = []; if (this.playing) { this.playing = false; this.tell({name: "gone"}) } }
     run.on("error", gone); run.on("exit", gone)
     this.reach(pipe, run, 0)
@@ -62,6 +68,8 @@ export class Mpv {
     // What went wrong, for the page to show. Never an address, because the sign-in is in there.
     if (m.event === "log-message" && m.text && (/HTTP error \d|certificate|timed out|refused|failed to resolve/i.test(m.text) || !this.why && /^(warn|error|fatal)$/.test(m.level ?? "") && /^(stream|lavf|cplayer)/.test(m.prefix ?? ""))) this.why = m.text.replace(/\S+:\/\/\S+|https?: /g, "").replace(/\s+/g, " ").trim().slice(0, 160)
     if (m.event === "file-loaded" || m.event === "video-reconfig") this.lift()
+    // Before the first picture, mpv only knows a film's size. Taking that for a normal film would change the brightness, and switch the screen's HDR off and on between episodes.
+    if (m.event === "property-change" && m.name === "video-params" && m.data && !(m.data as {gamma?: string}).gamma) return
     if (m.event === "property-change" && m.name === "video-params" && m.data) { this.film = /pq|hlg/.test((m.data as {gamma?: string}).gamma ?? ""); this.fit() }
     if (m.event === "property-change" && m.name?.endsWith("dolby-vision-profile")) { this.dolby = Number(m.data) || 0; this.fit() }
     if (m.event === "property-change" && m.name === "video-target-params" && m.data) { this.vivid = (m.data as {gamma?: string}).gamma === "pq"; this.fit() }
@@ -82,25 +90,26 @@ export class Mpv {
   private fit() {
     // Windows calls a normal screen's white 80, which shows HDR films 2.5 times as bright as Plex does, with gray shadows. 203 is what they are made for.
     const white = this.film ? 203 : "auto"
-    if (white !== this.white) this.send("set_property", "hdr-reference-white", this.white = white)
+    if (white !== this.white && !this.theirs.has("hdr-reference-white")) this.send("set_property", "hdr-reference-white", this.white = white)
     // HDR10+ and Dolby Vision say how bright each scene is, which Silo and Plex don't follow. Dolby's profiles 7 and 8 have plain HDR underneath; 5 has only Dolby's own colors.
     // On a normal screen every film counts as made for 1000 nits, as in Silo, so one made for 4000 isn't darker. It also comes out within 8 of 255 of Plex. An HDR screen gets the film's own number.
     const filter = "format:hdr10plus=no" + (this.dolby === 7 || this.dolby === 8 ? ":dolbyvision=no" : "") + (this.film && !this.vivid ? ":max-luma=1000" : "")
-    if (filter !== this.filter) this.send("set_property", "vf", this.filter = filter)
+    if (filter !== this.filter && !this.theirs.has("vf")) this.send("set_property", "vf", this.filter = filter)
     const use = this.values.shader === (this.film ? "nvscaler" : "grain") ? [] : shadersOf(this.values.shader)
-    if (use.join() === this.shown) return
+    if (use.join() === this.shown || this.theirs.has("glsl-shaders")) return
     this.shown = use.join(); this.send("set_property", "glsl-shaders", use.map(f => join(this.shaders, f + ".glsl")))
   }
   change(values: Values) { const before = mpvOf(this.values); this.values = values; if (this.run) this.apply(before) }
   /** Tells mpv the settings, or only what's different from before. */
   private apply(before: Record<string, unknown> = {}) {
-    for (const [name, value] of Object.entries(mpvOf(this.values))) if (JSON.stringify(value) !== JSON.stringify(before[name]) && !this.more.some(m => m.startsWith(`--${name}=`))) this.send("set_property", name, value)
+    for (const [name, value] of Object.entries(mpvOf(this.values))) if (JSON.stringify(value) !== JSON.stringify(before[name]) && !this.theirs.has(name) && !this.more.some(m => m.startsWith(`--${name}=`))) this.send("set_property", name, value)
     this.fit()
   }
   /** Stops the film for a moment, while the screen switches. */
   hold(seconds: number) { this.send("set_property", "pause", true); setTimeout(() => this.send("set_property", "pause", this.kept.get("pause") ?? false), seconds * 1000) }
 
   load(url: string, start: number, pick: {audio: number, sub: number} | null, subs: string) {
+    if (this.run && this.read() !== this.own) this.quit()   // what changed in their file counts from the next film
     this.start(); this.subs = subs; this.playing = true; this.why = ""
     // A converted film comes in pieces, whose addresses don't repeat the sign-in.
     const at = new URL(url), pass = at.pathname.endsWith(".m3u8") ? [...at.searchParams].find(([k]) => /^(X-Plex-Token|ApiKey|api_key)$/.test(k)) : null
@@ -112,5 +121,5 @@ export class Mpv {
   stop() { this.playing = false; if (this.run) this.send("stop") }
   seek(to: number) { this.send("seek", to, "absolute") }
   set(name: string, value: unknown) { this.kept.set(name, value); if (this.run) this.send("set_property", name, value) }
-  quit() { const run = this.run; this.playing = false; this.run = null; this.line?.destroy(); run?.kill() }
+  quit() { const run = this.run; this.playing = false; this.run = null; this.line?.destroy(); this.line = null; this.waiting = []; run?.kill() }
 }
