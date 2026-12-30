@@ -1,7 +1,7 @@
 # Mizly for Windows, Mac and Linux
 
 [Mizly](https://github.com/Mizlytv/Mizly) in a window of its own. On Windows and Linux it needs no account and no server: Mizly runs inside the app. You connect Plex, Jellyfin,
-Emby or Silo, and the sign-ins stay on your computer, locked for your account there. **Watch together** makes a room with a code that you send to friends. The Mac app still opens `app.mizly.org`.
+Emby or Silo, and the sign-ins stay on your computer, locked for your account there. **Watch together** makes a room with a link that you send to friends. It opens in the app. The Mac app still opens `app.mizly.org`.
 
 ## Install
 

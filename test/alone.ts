@@ -28,6 +28,7 @@ await new Promise(ok => jellyfin.once("listening", ok))
 const PACKED = process.env.MIZLY_APP && resolve(process.env.MIZLY_APP), data = mkdtempSync(join(tmpdir(), "mizly-alone-"))
 if (!PACKED) process.env.MIZLY_SERVER ??= resolve("vendor/server", WINDOWS ? "mizly.exe" : "mizly")
 process.env.MIZLY_PAGES = `http://127.0.0.1:${(jellyfin.address() as AddressInfo).port}/pages.zip`; process.env.MIZLY_MPV_MORE ??= "--ao=null"
+const electron = (await import("electron")).default as unknown as string
 let app: ElectronApplication, page: Page
 const args = [...(PACKED ? [] : ["."]), "--user-data-dir=" + data, "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1", ...(process.env.CI && process.platform === "linux" || process.getuid?.() === 0 ? ["--no-sandbox"] : [])]
 const start = async () => {
@@ -57,6 +58,14 @@ try {
   await step("keeps the sign-in locked", async () => { for (const f of readdirSync(join(data, "mizly"))) assert.ok(!readFileSync(join(data, "mizly", f)).includes("secret-token"), f) })
   await step("ends with the app", async () => { await app.close(); await until("ended", async () => !await answers(at)) })
   await step("remembers everything the next time", async () => { await start(); await poster() })
+  // As when somebody opens a link while Mizly is running, and then one that starts it.
+  await step("opens a link to a room", async () => {
+    const link = (at: string) => spawn(PACKED || electron, [...args, at], {stdio: "ignore"}), code = () => page.evaluate(`document.querySelector("form.gate input")?.value ?? ""`)
+    link("mizly:join/39A-7M3"); await until("showed the room", async () => await code() === "39A7M3")
+    link("mizly:join/<script>"); await new Promise(ok => setTimeout(ok, 1500)); assert.equal(await code(), "39A7M3")
+    await app.close(); args.push("mizly:join/K7M-Q2X"); await start(); await until("showed the room", async () => await code() === "K7MQ2X")
+    await app.close(); args.pop(); await start(); await poster()
+  })
   await step("comes back if Mizly itself is cut off", async () => {
     const pid = await app.evaluate(() => (globalThis as any).process._getActiveHandles().find((h: any) => h.spawnfile)?.pid as number); process.kill(pid)
     await until("came back", async () => (await fetch(new URL(page.url()).origin + "/healthz").then(r => r.ok, () => false)) && await app.evaluate((_, old) => (globalThis as any).process._getActiveHandles().find((h: any) => h.spawnfile)?.pid !== old, pid))
@@ -68,7 +77,7 @@ try {
     await app.close()
     const kept = join(data, "mizly.json"), servers = join(data, "mizly/device.bin"), before = readFileSync(servers)
     writeFileSync(kept, JSON.stringify({...JSON.parse(readFileSync(kept, "utf8")), lock: "bm8="})); rmSync(join(data, "mizly/key"))
-    const again = spawn(PACKED || (await import("electron")).default as unknown as string, args, {stdio: "ignore"})
+    const again = spawn(PACKED || electron, args, {stdio: "ignore"})
     await new Promise(ok => setTimeout(ok, 6000)); again.kill("SIGKILL")
     assert.ok(readFileSync(servers).equals(before)); assert.ok(!existsSync(servers + ".old"))
   })
