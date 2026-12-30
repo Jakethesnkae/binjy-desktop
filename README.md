@@ -24,8 +24,10 @@ The warnings appear because the app isn't signed with a paid certificate from Mi
   subtitles of the file. Dolby Vision films show in their right colors, sent as HDR10 because Windows gives players like this no way to send Dolby Vision itself.
   *Settings, Video playback* has the same choices as Plezy, starting from the same values: HDR, matching the screen's refresh rate and dynamic range, sharper pictures (NVScaler,
   ArtCNN, Anime4K), passthrough of Dolby, Atmos and DTS, channels, loudness and subtitles. *Less film grain* is Mizly's own. How the
-  picture is drawn (the curve that fits HDR to a normal screen, and the filters) is set to look like Plex. On Mac and Linux the
+  picture is drawn (the curve that fits HDR to a normal screen, and the filters) is set to look like Plex. On a Mac the
   built-in browser engine plays them, as on the website.
+- **Linux plays films with mpv too**, drawn the same way. HDR films are fitted to a normal screen for now, and the screen keeps its own refresh rate. On a Wayland desktop the app
+  runs through XWayland for this. Where mpv can't lie behind the page (no compositor, or no XWayland), the browser engine plays films as before. `--ozone-platform=wayland` chooses that by hand.
 - **Your own `mpv.conf`:** *Settings, Video playback, Advanced* opens it in a text editor. What's in there wins over Mizly's settings, from the next film. A mistake costs only its own line.
 - **Updates:** Mizly's pages update quietly, and are used from the next start. The Windows app looks for a newer version of itself, fetches it in the background, and installs it when you close it or press
   *Restart to update* in Settings. On Mac and Linux, download it again.
@@ -43,7 +45,8 @@ npm run pack   # makes the installer for this computer, in release/
 ```
 
 - `src/main.ts`: the window, the menu, and which pages may open in it
-- `src/mpv.ts`, `src/preload.cts`: runs mpv and connects it to Mizly's page. `npm run mpv` fetches it on Windows, from the mpv project, and checks its fingerprint
+- `src/mpv.ts`, `src/preload.cts`: runs mpv and connects it to Mizly's page. `npm run mpv` fetches it on Windows, from the mpv project, and checks its fingerprint. `npm run mpv-linux` builds the same version from the project's source, because there is no official one for Linux
+- `src/linux.ts`: whether mpv can play inside the app on this Linux computer
 - `src/hdr.ts`: Windows' own HDR switch
 - `src/rate.ts`: the screen's speed in full screen
 - `shaders/grain.glsl`: takes out heavy grain. `test/colors.py` and `test/dolby-vision.py` make the test films
@@ -57,7 +60,7 @@ npm run pack   # makes the installer for this computer, in release/
 
 Mizly's page gets no access to the computer: it runs in Chromium's sandbox, without Node, and links to other sites open in your browser.
 
-mpv comes unchanged from [its own project](https://github.com/mpv-player/mpv/releases/tag/v0.42.0) and runs as a separate program under the GPL. Its license and the address of its source code lie next to it in the app's `resources/mpv` folder.
+mpv comes unchanged from [its own project](https://github.com/mpv-player/mpv/releases/tag/v0.42.0), on Linux built from its source with one bug fix (`scripts/mpv.patch`), and runs as a separate program under the GPL. Its license and the address of its source code lie next to it in the app's `resources/mpv` folder.
 
 ## License
 

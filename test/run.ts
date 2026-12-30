@@ -46,9 +46,9 @@ const heading = (text: string) => page.waitForFunction(t => document.querySelect
 const shot = async (name: string) => { if (pictures) await page.screenshot({path: `${pictures}/${process.platform}-${name}.png`}).catch(() => {}) }   // some build machines can't
 const step = async (what: string, run: () => Promise<unknown>) => { await run(); console.log("ok", what) }
 
-// On Windows the app brings mpv. Elsewhere MIZLY_MPV can point to one, to test the same thing.
-const OWN = process.env.MIZLY_MPV ??= process.platform === "win32" && (PACKED || existsSync("vendor/mpv/mpv.exe")) ? PACKED ? join(PACKED, "../resources/mpv/mpv.exe") : join(process.cwd(), "vendor/mpv/mpv.exe") : ""
-if (!OWN || PACKED && process.platform === "win32") delete process.env.MIZLY_MPV   // the packed app has to find its own
+// The app brings mpv on Windows and Linux. MIZLY_MPV can point to another one.
+const MPV = resolve(PACKED ? join(PACKED, "../resources/mpv") : "vendor/mpv", process.platform === "win32" ? "mpv.exe" : "mpv"), OWN = process.env.MIZLY_MPV ??= existsSync(MPV) ? MPV : ""
+if (!OWN || PACKED) delete process.env.MIZLY_MPV   // the packed app has to find its own
 const LOG = join(mkdtempSync(join(tmpdir(), "mizly-log-")), "mpv.log")
 if (OWN) process.env.MIZLY_MPV_MORE = (process.env.MIZLY_MPV_MORE ?? "--ao=null") + " --log-file=" + LOG   // build machines have no sound card
 /** What is really on the screen, at a place in the window from 0 to 1: how much red, green and blue. */
@@ -173,6 +173,7 @@ try {
     await change("shader", "anime4k_Fast_B"); await load(); await green("sharper")   // within 8 s, from black
     await page.waitForFunction(() => "screen-hz" in (window as any).heard)
     await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setFullScreen(false))
+    for (let n = 0; n < 50 && !/Anime4K/.test(readFileSync(LOG, "utf8")); n++) await page.waitForTimeout(100)   // mpv can show the film before it writes this down
     const log = readFileSync(LOG, "utf8"); assert.match(log, /Anime4K/, "the filter isn't there"); assert.doesNotMatch(log, /Failed (creating pass|compiling)|error: /, log.match(/.*(Failed (creating pass|compiling)|error: ).*/)?.[0])
   })
   // Gray with heavy film grain, made by test/grain.py. Without the filter its grain measures 10 or more.

@@ -1,6 +1,6 @@
 // What a person can set for the player: the same choices as Plezy's app for Windows, starting from the same values, except for how the picture is drawn: that's as in Plex (mpv.ts). Mizly's page draws them from this list.
 export type Value = boolean | number | string
-export type Setting = {name: string, group: string, title: string, sub: string, value: Value, choices?: [Value, string][], range?: [number, number], unit?: string}
+export type Setting = {name: string, group: string, title: string, sub: string, value: Value, choices?: [Value, string][], range?: [number, number], unit?: string, windows?: true}   // windows: there is only a way to do this there
 
 const SHARPER: [string, string, string[]][] = [["none", "Off", []], ["nvscaler", "NVScaler", ["NVScaler"]]]
 for (const model of ["C4F16", "C4F32"]) for (const [end, name] of [["", ""], ["_DN", " Denoise"], ["_DS", " Denoise + Sharpen"]]) SHARPER.push([`artcnn_${model}${end}`, `ArtCNN ${model}${name}`, [`ArtCNN_${model}${end}`]])
@@ -15,10 +15,10 @@ export const shadersOf = (preset: Value) => SHARPER.find(([id]) => id === preset
 const PICTURE = "Video and display", SOUND = "Audio", WORDS = "Subtitles"
 export const SETTINGS: Setting[] = [
   {name: "hwdec", group: PICTURE, title: "Hardware decoding", sub: "Lets the graphics card do the work. Off only if the picture is broken", value: true},
-  {name: "hdr", group: PICTURE, title: "HDR", sub: "Sends HDR to the screen when Windows has HDR on. Off: always fitted to a normal screen", value: true},
-  {name: "refresh", group: PICTURE, title: "Match refresh rate", sub: "In full screen, sets the screen to the film's own speed", value: false},
-  {name: "dynamic", group: PICTURE, title: "Match dynamic range", sub: "In full screen, switches Windows' HDR on for an HDR film, and back after", value: false},
-  {name: "delay", group: PICTURE, title: "Display switch delay", sub: "How long the film waits after either of these two", value: 0, range: [0, 10], unit: "s"},
+  {name: "hdr", group: PICTURE, title: "HDR", sub: "Sends HDR to the screen when Windows has HDR on. Off: always fitted to a normal screen", value: true, windows: true},
+  {name: "refresh", group: PICTURE, title: "Match refresh rate", sub: "In full screen, sets the screen to the film's own speed", value: false, windows: true},
+  {name: "dynamic", group: PICTURE, title: "Match dynamic range", sub: "In full screen, switches Windows' HDR on for an HDR film, and back after", value: false, windows: true},
+  {name: "delay", group: PICTURE, title: "Display switch delay", sub: "How long the film waits after either of these two", value: 0, range: [0, 10], unit: "s", windows: true},
   {name: "shader", group: PICTURE, title: "Sharper picture", sub: "Needs a good graphics card. ArtCNN can take half a minute or more to start the first time. Less film grain is for HDR films", value: "none", choices: SHARPER.map(([id, name]) => [id, name])},
   {name: "deinterlace", group: PICTURE, title: "Deinterlacing", sub: "Removes the comb lines of old TV recordings", value: "off", choices: [["off", "Off"], ["video", "Video"]]},
   {name: "passthrough", group: SOUND, title: "Audio passthrough", sub: "Sends Dolby, Atmos and DTS as they are to a receiver or TV. Turn it off if you hear nothing", value: false},

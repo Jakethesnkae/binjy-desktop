@@ -6,6 +6,7 @@ import {existsSync, readFileSync, renameSync, writeFileSync} from "node:fs"
 import {join} from "node:path"
 import {pathToFileURL} from "node:url"
 import {addressOf, findMizly} from "./address.ts"
+import {canLayer} from "./linux.ts"
 import {Mpv} from "./mpv.ts"
 import {hdrOf, type Hdr} from "./hdr.ts"
 import {rateFor, speedOf} from "./rate.ts"
@@ -25,9 +26,14 @@ let kept: Kept = {}
 try { kept = JSON.parse(readFileSync(file, "utf8")) ?? {} } catch {}
 const keep = (more: Kept) => { kept = {...kept, ...more}; try { writeFileSync(file + ".new", JSON.stringify(kept)); renameSync(file + ".new", file) } catch {} }   // in one go, because half a file would lose the key to someone's servers
 
-// On Windows, mpv plays the video. It draws into the window with the frame (host), and the page lies on top of that in a see-through one (win).
-// Elsewhere there's one window, and the page plays the video itself.
-const PLAYER = process.env.MIZLY_MPV ?? join(process.resourcesPath, "mpv/mpv.exe"), LAYERS = (process.platform === "win32" || !!process.env.MIZLY_MPV) && existsSync(PLAYER)
+// On Windows and Linux, mpv plays the video. It draws into the window with the frame (host), and the page lies on top of that in a see-through one (win).
+// On a Mac, and where Linux can't do that, there's one window, and the page plays the video itself.
+const LINUX = process.platform === "linux", PLAYER = process.env.MIZLY_MPV ?? join(process.resourcesPath, "mpv", LINUX ? "mpv" : "mpv.exe")
+const WAYLAND = LINUX && app.commandLine.getSwitchValue("ozone-platform") === "wayland", TOLD = process.argv.some(a => a.startsWith("--ozone-platform"))
+const LAYERS = existsSync(PLAYER) && (!LINUX || !(WAYLAND && TOLD) && await canLayer(PLAYER))
+if (WAYLAND && LAYERS) {   // there, one program can't draw into another's window. Electron only listens to this when it starts.
+  app.relaunch({args: [...process.argv.slice(1), "--ozone-platform=x11"], execPath: process.env.APPIMAGE ?? process.execPath}); app.exit()
+}
 const SHADERS = ["../shaders", "shaders"].map(at => join(app.getAppPath(), at)).find(f => existsSync(join(f, "grain.glsl"))) ?? ""   // next to the packed app, or in this folder
 // With Mizly itself next to it, the app needs no server anywhere: it runs that, and shows its page.
 const MIZLY = process.env.MIZLY_SERVER ?? join(process.resourcesPath, "server", process.platform === "win32" ? "mizly.exe" : "mizly"), ALONE = existsSync(MIZLY)
@@ -49,7 +55,7 @@ function lock() {
     try { return safeStorage.decryptString(Buffer.from(kept.lock, "base64")) } catch {}
     // On Linux the keyring can be closed for now. With another key, Mizly would throw the servers away.
     if (!dialog.showMessageBoxSync({type: "warning", message: "Mizly can't open your sign-ins", buttons: ["Close Mizly", "Start over"], defaultId: 0, cancelId: 0,
-      detail: `This computer keeps the key to them, and didn't give it.${process.platform === "linux" ? " Unlock your keyring, then open Mizly again." : ""} If you start over, you connect your servers again.`})) return null
+      detail: `This computer keeps the key to them, and didn't give it.${LINUX ? " Unlock your keyring, then open Mizly again." : ""} If you start over, you connect your servers again.`})) return null
     keep({lock: undefined})
   } else if (existsSync(join(app.getPath("userData"), "mizly/key"))) return ""   // from when this computer had nothing to keep it in
   if (!safeStorage.isEncryptionAvailable()) return ""   // Mizly then keeps one itself
@@ -78,7 +84,7 @@ function show() {
   // A window that was on a screen that is gone now starts in the middle of the one that's left.
   const b = kept.bounds, seen = b && screen.getAllDisplays().some(({workArea: a}) => b.x < a.x + a.width - 80 && b.x + b.width > a.x + 80 && b.y >= a.y - 10 && b.y < a.y + a.height - 80)
   const frame = {width: 1280, height: 800, ...(seen ? b : {}), minWidth: 420, minHeight: 480, title: "Mizly", autoHideMenuBar: true, show: false,
-    ...(process.platform === "linux" && {icon: join(app.getAppPath(), "page/icon.png")})}
+    ...(LINUX && {icon: join(app.getAppPath(), "page/icon.png")})}
   const webPreferences = {spellcheck: false}   // the spell checker would fetch word lists from Google
   if (LAYERS) {
     host = new BaseWindow({...frame, backgroundColor: "#000000"})
@@ -159,7 +165,7 @@ function layers(host: BaseWindow, win: BrowserWindow) {
 /** Only Mizly's own page may use the player, and only for what it needs. */
 const trusted = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => !!win && e.sender === win.webContents && e.senderFrame === win.webContents.mainFrame && addressOf(e.senderFrame!.url) === server
 const web = (url: unknown) => typeof url === "string" && /^https?:\/\//i.test(url) && URL.canParse(url) ? url : ""
-ipcMain.on("own-settings", e => { const v = valuesOf(kept.player); if (trusted(e) && mpv) void heard(); e.returnValue = trusted(e) && mpv ? {list: SETTINGS.map(s => ({...s, value: v[s.name]})), update: news?.now()} : null })
+ipcMain.on("own-settings", e => { const v = valuesOf(kept.player); if (trusted(e) && mpv) void heard(); e.returnValue = trusted(e) && mpv ? {list: SETTINGS.filter(s => !LINUX || !s.windows).map(s => ({...s, value: v[s.name]})), update: news?.now()} : null })
 ipcMain.handle("near", async e => trusted(e) ? Promise.all((await near()).map(async n => ({...n, ...await who(n.address)}))) : [])
 ipcMain.handle("home", (e, o) => trusted(e) ? home(o) : "")
 ipcMain.handle("who", (e, address) => trusted(e) ? who(address) : null)
