@@ -49,6 +49,14 @@ let server = addressOf(kept.server) ?? USUAL, door = "", pace = () => {}
 
 // ---------- going somewhere
 const open = (to = server) => { server = to; if (!ALONE || door) win?.loadURL(door || to + "/").catch(() => {}) }   // did-fail-load below says what went wrong
+/** The code of a Watch together room, if one of these is a link to it: mizly:join/39A-7M3, from mizly.org/join. Any web page can make one, so it's nothing but a code. */
+const roomIn = (all: string[]) => all.map(a => /^mizly:(?:\/\/)?join\/([a-z0-9]{3})-?([a-z0-9]{3})\/?$/i.exec(a)).find(m => m)?.slice(1).join("").toUpperCase() ?? ""
+let room = roomIn(process.argv)
+/** Shows the room once Mizly's page is there. It asks for a name first, so nobody joins by just opening a link. */
+function enter() {
+  if (!room || !win || win.webContents.isLoadingMainFrame() || addressOf(win.webContents.getURL()) !== server) return
+  win.webContents.executeJavaScript(`location.hash = "#/party/${room}"`).catch(() => {}); room = ""
+}
 /** The key that locks what Mizly keeps on this computer. The system keeps that key, so only this person's account can use it. Null if they'd rather close Mizly than lose their servers. */
 function lock() {
   if (kept.lock) {
@@ -117,6 +125,7 @@ function show() {
     if (main && code !== -3 && !url.startsWith("file:")) ask({lost: /CERT/.test(why) ? "This computer doesn't trust its security certificate." : "Check that it's running and that this computer is connected."})
   })
   page.on("render-process-gone", () => open())
+  page.on("did-stop-loading", enter)
   open()
 }
 
@@ -202,7 +211,9 @@ function menu() {
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required")   // another screen of yours may start a film here
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
-  app.on("second-instance", () => { if (host?.isMinimized()) host.restore(); host?.focus() })
+  app.on("second-instance", (_, more) => { if (host?.isMinimized()) host.restore(); host?.focus(); room = roomIn(more) || room; enter() })
+  app.on("open-url", (e, link) => { e.preventDefault(); room = roomIn([link]) || room; enter() })   // how a Mac says it
+  if (app.isPackaged) app.setAsDefaultProtocolClient("mizly")
   // Sites see an ordinary Chrome. The last part lets Mizly's own page know where it is.
   app.userAgentFallback = app.userAgentFallback.replace(/ (?:mizly[\w-]*|Electron)\/\S+/gi, "") + ` MizlyDesktop/${app.getVersion()}`
   app.whenReady().then(() => {

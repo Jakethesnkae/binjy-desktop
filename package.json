@@ -1,7 +1,7 @@
 {
   "name": "mizly-desktop",
   "productName": "Mizly",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Mizly for Windows, Mac and Linux",
   "homepage": "https://github.com/Mizlytv/mizly-desktop",
   "author": {
@@ -46,6 +46,14 @@
       "owner": "Mizlytv",
       "repo": "mizly-desktop"
     },
+    "protocols": [
+      {
+        "name": "Mizly",
+        "schemes": [
+          "mizly"
+        ]
+      }
+    ],
     "npmRebuild": false,
     "electronLanguages": [
       "en",
