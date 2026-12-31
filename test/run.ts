@@ -152,6 +152,10 @@ try {
     }
     await film("in the window")
     await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setBounds({x: 30, y: 40, width: 800, height: 600})); await film("after resizing")
+    const edge = async (want: boolean) => { let c: number[] = []; for (let n = 0; n < 20; n++) { c = await seen(.6, .03); if (c[1] > 60 === want) return console.log("   edge", c); await page.waitForTimeout(200) } throw Error(`the edge of the window is ${c}, and the film should ${want ? "" : "not "}reach it`) }
+    await edge(false); await page.evaluate(() => (window as any).mizlyPlayer.set("zoom", 1.6)); await edge(true); await page.evaluate(() => (window as any).mizlyPlayer.set("zoom", 1)); await edge(false)
+    await page.evaluate(() => (window as any).mizlyPlayer.set("glimpse", 1)); await page.waitForFunction(() => (window as any).heard.glimpse)
+    const look = Buffer.from((await heard()).glimpse, "base64"); console.log("   a look at it", look.length, look[90 * 40 + 20]); assert.equal(look.length, 40 * 180); assert.ok(look[90 * 40 + 20] > 60)
     await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setFullScreen(true)); await film("full screen")
     await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setFullScreen(false))
     await page.evaluate(() => (window as any).mizlyPlayer.set("time", 15)); await page.waitForFunction(() => (window as any).heard["time-pos"] >= 15 && (window as any).events.length === 3)
