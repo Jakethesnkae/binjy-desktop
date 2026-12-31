@@ -11,10 +11,12 @@ import {_electron, type ElectronApplication, type Page} from "playwright"
 const WINDOWS = process.platform === "win32", OWN = WINDOWS || !!process.env.DESKTOP   // whether mpv has to play, or the page: on Linux that takes a desktop that blends windows (test/desktop.sh)
 const film = {Id: "f1", Type: "Movie", Name: "Harbor Lights", ProductionYear: 2021, RunTimeTicks: 6e8, UserData: {}, MediaSources: [{Id: "f1", Container: "mkv", SupportsDirectPlay: true, MediaStreams: [{Type: "Video", Codec: OWN ? "hevc" : "h264", Width: 640, Height: 360, Index: 0}]}]}
 const asked: string[] = []
+let off = false
 const jellyfin = createServer((q, r) => {
   const {pathname: at, searchParams: s} = new URL(q.url!, "http://x"), say = (d: unknown) => { r.setHeader("Content-Type", "application/json"); r.end(JSON.stringify(d)) }
   asked.push(at); q.resume()
-  if (at.endsWith("/stream")) { const f = readFileSync(OWN ? "test/film.mkv" : "test/sdr.mkv"), [, from] = q.headers.range?.match(/bytes=(\d+)-/) ?? []; r.writeHead(from ? 206 : 200, {"Accept-Ranges": "bytes", "Content-Length": f.length - Number(from ?? 0), ...(from && {"Content-Range": `bytes ${from}-${f.length - 1}/${f.length}`})}); return r.end(f.subarray(Number(from ?? 0))) }
+  if (off) return void q.socket.destroy()
+  if (at.endsWith("/stream") || at.endsWith("/Download")) { const f = readFileSync(OWN ? "test/film.mkv" : "test/sdr.mkv"), [, from] = q.headers.range?.match(/bytes=(\d+)-/) ?? []; r.writeHead(from ? 206 : 200, {"Accept-Ranges": "bytes", "Content-Length": f.length - Number(from ?? 0), ...(from && {"Content-Range": `bytes ${from}-${f.length - 1}/${f.length}`})}); return r.end(f.subarray(Number(from ?? 0))) }
   if (at === "/System/Info/Public") return say({ServerName: "Den", Version: "10.11", Id: "a".repeat(32)})
   if (at.endsWith("AuthenticateByName")) return say({AccessToken: "secret-token", User: {Id: "u1", Name: "jake"}})
   if (at === "/UserViews") return say({Items: [{Name: "Movies", Id: "m", CollectionType: "movies"}]})
@@ -58,6 +60,13 @@ try {
   await step("keeps the sign-in locked", async () => { for (const f of readdirSync(join(data, "mizly"))) assert.ok(!readFileSync(join(data, "mizly", f)).includes("secret-token"), f) })
   await step("ends with the app", async () => { await app.close(); await until("ended", async () => !await answers(at)) })
   await step("remembers everything the next time", async () => { await start(); await poster() })
+  if (await page!.evaluate("typeof mayKeep !== 'undefined' && mayKeep")) await step("keeps a film, and plays it without the media server", async () => {   // an older Mizly can't
+    await page.evaluate("api('/api/downloads', {server: home.rows[0].items[0].server, id: 'f1', kbps: 0})")
+    await until("got it", () => page.evaluate("api('/api/downloads').then(d => d.items[0]?.state === 'done')"))
+    off = true; await page.reload(); await page.waitForSelector("section[aria-label='On this device'] .card"); await page.click("section[aria-label='On this device'] .card"); await page.click(".hero .main")
+    await until("played", () => page.evaluate("video.currentTime > .5 && !video.paused && $('how').textContent.includes('on this device')")); await shot("kept"); await page.evaluate("closePlayer()"); off = false
+    await page.evaluate("location.hash = '#/'"); await page.reload(); await poster()
+  })
   // As when somebody opens a link while Mizly is running, and then one that starts it.
   await step("opens a link to a room", async () => {
     const link = (at: string) => spawn(PACKED || electron, [...args, at], {stdio: "ignore"}), code = () => page.evaluate(`document.querySelector("form.gate input")?.value ?? ""`)
