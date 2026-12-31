@@ -11,6 +11,7 @@ if (settings) contextBridge.exposeInMainWorld("mizlyPlayer", {
   set: (name: string, value: unknown) => ipcRenderer.send("own", "set", {name, value}),
   change: (name: string, value: unknown) => ipcRenderer.send("own", "change", {name, value}),
   update: (what: "look" | "install") => ipcRenderer.send("own", "update", what),
+  discord: (o: unknown) => ipcRenderer.send("own", "discord", o),
   conf: () => ipcRenderer.send("own", "conf"),
   near: () => ipcRenderer.invoke("near"), home: (o: unknown) => ipcRenderer.invoke("home", o),
   who: (address: string) => ipcRenderer.invoke("who", address), carry: (o: unknown) => ipcRenderer.invoke("carry", o),

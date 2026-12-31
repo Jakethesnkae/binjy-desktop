@@ -2,6 +2,7 @@
 import assert from "node:assert/strict"
 import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs"
 import {createSocket} from "node:dgram"
+import {createServer as listenTo} from "node:net"
 import {PLEX, SILO} from "../src/near.ts"
 import {signed} from "../scripts/sign.ts"
 import {generateKeyPairSync} from "node:crypto"
@@ -10,6 +11,7 @@ import type {AddressInfo} from "node:net"
 import {hostname, tmpdir} from "node:os"
 import {join, resolve} from "node:path"
 import {_electron, type ElectronApplication, type Page} from "playwright"
+import {pipes} from "../src/discord.ts"
 import {hdrOf} from "../src/hdr.ts"
 import {rateFor, speedOf} from "../src/rate.ts"
 import {mpvOf, namedIn, SETTINGS, shadersOf, valuesOf} from "../src/settings.ts"
@@ -268,6 +270,19 @@ try {
     assert.match(readFileSync(LOG, "utf8"), /sub-delay[^\n]*0\.3/); assert.match(readFileSync(LOG, "utf8"), /audio-delay[^\n]*-0\.05/); await page.evaluate(() => { (window as any).mizlyPlayer.set("sub-delay", 0); (window as any).mizlyPlayer.set("audio-delay", 0) })
     const bad = readFileSync(LOG, "utf8").split("\n").filter(l => /acompressor.*(fail|error)|(creat|init|convert).*filter.*fail|property.*(not found|unavailable|error)|parsing option|Invalid value|out of range/i.test(l)); assert.deepEqual(bad, [])
     await page.evaluate(() => { const p = (window as any).mizlyPlayer; for (const s of p.settings.list) p.change(s.name, s.value) })
+  })
+  // A made-up Discord, at the place where the real one listens
+  if (OWN) await step("shows on Discord what's playing", async () => {
+    const got: any[] = [], path = pipes()[9], discord = listenTo(s => s.on("data", d => {
+      for (let i = 0; i < d.length; i += 8 + d.readUInt32LE(i + 4)) { const o = JSON.parse(d.subarray(i + 8, i + 8 + d.readUInt32LE(i + 4)).toString()); got.push(o); if (o.v) { const hi = Buffer.from('{"evt":"READY"}'), head = Buffer.alloc(8); head.writeUInt32LE(1, 0); head.writeUInt32LE(hi.length, 4); s.write(Buffer.concat([head, hi])) } }
+    }))
+    await new Promise<void>(ok => discord.listen(path, ok))
+    try {
+      const say = (o: unknown) => page.evaluate(o => (window as any).mizlyPlayer.discord(o), o), until = async (n: number) => { for (const end = Date.now() + 8000; got.length < n && Date.now() < end;) await new Promise(ok => setTimeout(ok, 50)); assert.equal(got.length, n) }
+      await say({id: "not a number", title: "Nothing"}); await say({id: "123456789012345678", title: "Harbor Lights", sub: "2024", start: 1000, end: 9000}); await until(2)
+      assert.deepEqual(got[0], {v: 1, client_id: "123456789012345678"}); assert.deepEqual(got[1].args.activity, {type: 3, details: "Harbor Lights", state: "2024", timestamps: {start: 1000, end: 9000}})
+      await say(null); await until(3); assert.equal(got[2].args.activity, null)
+    } finally { discord.close() }
   })
   // Pretend servers on this computer, which hear a question to everyone too.
   if (OWN) await step("finds servers on the network", async () => {

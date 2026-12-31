@@ -8,6 +8,7 @@ import {join} from "node:path"
 import {pathToFileURL} from "node:url"
 import {addressOf, findMizly} from "./address.ts"
 import {canLayer} from "./linux.ts"
+import {Discord, showing} from "./discord.ts"
 import {Mpv} from "./mpv.ts"
 import {hdrOf, type Hdr} from "./hdr.ts"
 import {rateFor, speedOf} from "./rate.ts"
@@ -180,7 +181,9 @@ ipcMain.handle("home", (e, o) => trusted(e) ? home(o) : "")
 ipcMain.handle("who", (e, address) => trusted(e) ? who(address) : null)
 ipcMain.handle("carry", (e, o) => trusted(e) && o ? carry(o) : {status: 0})
 let night = false   // as the page last said
+const discord = new Discord()
 ipcMain.on("own", (e, what: string, o: any) => {
+  if (trusted(e) && what === "discord") return discord.show(showing(o))   // also without mpv
   if (!trusted(e) || !mpv) return
   if (what === "stop") mpv.stop()
   if (what === "conf") openConf()
@@ -238,7 +241,7 @@ else {
     if (key !== null) startMizly(MIZLY, join(app.getPath("userData"), "mizly"), key, at => { door = at; open(addressOf(at)!) },
       why => { dialog.showErrorBox("Mizly couldn't start", why); app.quit() })
   }).catch(e => { dialog.showErrorBox("Mizly couldn't start", String(e)); app.quit() })
-  app.on("will-quit", () => { mpv?.quit(); stopMizly() })
+  app.on("will-quit", () => { discord.close(); mpv?.quit(); stopMizly() })
   app.on("window-all-closed", () => { if (!MAC) app.quit() })
   app.on("activate", () => { if (!win) show() })
 }
