@@ -5,7 +5,7 @@ import {createSocket} from "node:dgram"
 import {PLEX, SILO} from "../src/near.ts"
 import {createServer, type Server} from "node:http"
 import type {AddressInfo} from "node:net"
-import {tmpdir} from "node:os"
+import {hostname, tmpdir} from "node:os"
 import {join, resolve} from "node:path"
 import {_electron, type ElectronApplication, type Page} from "playwright"
 import {hdrOf} from "../src/hdr.ts"
@@ -250,6 +250,7 @@ try {
       assert.deepEqual(await outside(), [conf]); assert.equal(readFileSync(conf, "utf8"), readFileSync("page/mpv.conf", "utf8"))
     }
   })
+  if (OWN) await step("the page hears what this computer is called", async () => assert.equal(await page.evaluate(() => (window as any).mizlyDevice), hostname()))
   if (OWN) await step("mpv takes every setting", async () => {
     await page.evaluate(() => { const p = (window as any).mizlyPlayer; for (const s of p.settings.list) p.change(s.name, s.choices ? s.choices.at(-1)[0] : typeof s.value === "boolean" ? !s.value : typeof s.value === "number" ? s.range[1] : "#102030"); p.change("shader", "none") })
     await page.waitForTimeout(1500)
