@@ -3,6 +3,8 @@ import assert from "node:assert/strict"
 import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs"
 import {createSocket} from "node:dgram"
 import {PLEX, SILO} from "../src/near.ts"
+import {signed} from "../scripts/sign.ts"
+import {generateKeyPairSync} from "node:crypto"
 import {createServer, type Server} from "node:http"
 import type {AddressInfo} from "node:net"
 import {hostname, tmpdir} from "node:os"
@@ -272,10 +274,10 @@ try {
     has("emby", /192\.0\.2\.1|:8096/); has("jellyfin", /192\.0\.2\.2|:8096/); has("silo", /:8096$/); has("plex", /:32411$/)
   })
   if (OWN) await step("plays from home only if it's the same server", async () => {
-    const s = createServer((q, r) => q.url === "/picture?a=1" ? r.writeHead(200, {"Content-Type": "image/jpeg"}).end(`${q.method} ${q.headers["x-emby-token"]} ${q.headers.cookie}`) : r.end(q.url === "/identity" ? `{"MediaContainer":{"machineIdentifier":"abc-1234"}}` : `{"Id":"def-5678","ServerName":"Attic"}`)); await new Promise<void>(ok => s.listen(0, "127.0.0.1", ok))
+    const s = createServer((q, r) => q.url === "/picture?a=1" ? r.writeHead(200, {"Content-Type": "image/jpeg"}).end(`${q.method} ${q.headers["x-emby-token"]} ${q.headers.cookie}`) : r.end(q.url === "/identity" ? `{"MediaContainer":{"machineIdentifier":"abc-1234"}}` : `{"Id":"def-5678","ServerName":"Attic","Other":"viewport"}`)); await new Promise<void>(ok => s.listen(0, "127.0.0.1", ok))
     const where = (type: string, id: string, ...tried: string[]): Promise<string> => page.evaluate(o => (window as any).mizlyPlayer.home(o), {type, id, tried})
     assert.equal(await where("plex", "abc-1234", "http://127.0.0.1:9", at(s) + "/"), at(s)); assert.equal(await where("emby", "def-5678", at(s)), at(s))
-    assert.equal(await where("emby", "abc-1234", at(s)), ""); assert.equal(await where("plex", "abc-1234", at(s).replace("127.0.0.1", "localhost")), "")
+    assert.equal(await where("emby", "abc-1234", at(s)), ""); assert.equal(await where("emby", "viewport", at(s)), "", "a word on some page isn't a server"); assert.equal(await where("plex", "abc-1234", at(s).replace("127.0.0.1", "localhost")), "")
     assert.deepEqual(await page.evaluate(a => (window as any).mizlyPlayer.who(a), at(s).slice(7)), {id: "def-5678", name: "Attic"})
     const carry = (o: object) => page.evaluate(async o => { const g = await (window as any).mizlyPlayer.carry(o); return {...g, data: g.data && new TextDecoder().decode(g.data)} }, {tried: [at(s)], method: "GET", path: "/picture?a=1", headers: {"X-Emby-Token": "t", Cookie: "no"}, ...o})
     assert.deepEqual(await carry({id: "def-5678"}), {status: 200, type: "image/jpeg", location: "", range: "", data: "GET t undefined"}); assert.equal((await carry({id: "abc-1234"})).status, 0); s.close()
@@ -304,15 +306,19 @@ try {
     assert.equal(await app.evaluate(() => process.windowsStore), true); assert.equal(await page.evaluate(() => (window as any).mizlyPlayer.settings.update), undefined); await app.close()
   })
   else if (PACKED && process.platform === "win32") await step("updates itself", async () => {
-    const exe = readFileSync("release/Mizly-win-x64.exe"), yml = readFileSync("release/latest.yml", "utf8").replace(/^version: .*/m, "version: 99.0.0"); let bad = true
-    const feed = await new Promise<Server>(ok => { const s = createServer((q, r) => q.url?.startsWith("/latest.yml") ? r.end(yml) : q.url?.startsWith("/Mizly-win-x64.exe") && !q.url.includes("blockmap") ? r.end(bad ? Buffer.concat([exe.subarray(0, -1), Buffer.from([1])]) : exe) : (r.statusCode = 404, r.end())).listen(0, "127.0.0.1", () => ok(s)) })
+    const exe = readFileSync("release/Mizly-win-x64.exe"), plain = readFileSync("release/latest.yml", "utf8").replace(/^version: .*/m, "version: 99.0.0"), key = generateKeyPairSync("ed25519"); let bad = true, yml = plain, asked = 0
+    process.env.MIZLY_UPDATES_KEY = key.publicKey.export({format: "der", type: "spki"}).toString("base64")
+    const feed = await new Promise<Server>(ok => { const s = createServer((q, r) => q.url?.startsWith("/latest.yml") ? r.end(yml) : q.url?.startsWith("/Mizly-win-x64.exe") && !q.url.includes("blockmap") ? (asked++, r.end(bad ? Buffer.concat([exe.subarray(0, -1), Buffer.from([1])]) : exe)) : (r.statusCode = 404, r.end())).listen(0, "127.0.0.1", () => ok(s)) })
     const installed = join(process.env.LOCALAPPDATA!, "Programs/mizly-desktop/Mizly.exe"); assert.ok(!existsSync(installed), installed)
     process.env.MIZLY_UPDATES = at(feed); writeFileSync(join(data, "mizly.json"), JSON.stringify({server: at(one)}))
     await start(data); await page.waitForURL(at(one) + "/")
     const state = () => page.evaluate(() => { const w = window as any; if (!w.news) { w.news = w.mizlyPlayer.settings.update; w.mizlyPlayer.on((h: any) => { if (h.name === "update") w.news = h.data }) } return w.news })
     const until = async (want: string) => { let u; for (let n = 0; n < 240; n++) { u = await state(); if (u.state === want) return u; await page.waitForTimeout(250) } throw Error(`wanted ${want}, got ${JSON.stringify(u)}`) }
-    console.log("   a damaged file:", JSON.stringify(await until("failed")))
-    bad = false; await page.evaluate(() => (window as any).mizlyPlayer.update("look")); console.log("   the right one:", JSON.stringify(await until("ready")))
+    const look = () => page.evaluate(() => { const w = window as any; w.news = {state: "asked"}; w.mizlyPlayer.update("look") })
+    await until("failed"); assert.equal(asked, 0, "fetched a version that nobody signed"); console.log("   one without a signature isn't even fetched")
+    yml = signed(plain, key.privateKey, process.env.MIZLY_UPDATES_KEY); await look()
+    console.log("   a damaged file:", JSON.stringify(await until("failed"))); assert.ok(asked)
+    bad = false; await look(); console.log("   the right one:", JSON.stringify(await until("ready")))
     delete process.env.MIZLY_UPDATES
     await page.evaluate(() => (window as any).mizlyPlayer.update("install")).catch(() => {})
     for (let n = 0; n < 240 && !existsSync(installed); n++) await new Promise(ok => setTimeout(ok, 500))

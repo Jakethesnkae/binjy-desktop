@@ -2,6 +2,7 @@
 // These are only hints: Mizly checks each one before it's shown.
 import {createSocket, type Socket} from "node:dgram"
 import {networkInterfaces} from "node:os"
+import {names} from "./address.ts"
 
 export type Near = {type: "emby" | "jellyfin" | "silo" | "plex", address: string, id?: string, name?: string}
 const PORT = 7359, MDNS = "224.0.0.251", ASK = {emby: "who is EmbyServer?", jellyfin: "who is JellyfinServer?"}
@@ -47,7 +48,7 @@ export function home(o: {type?: unknown, id?: unknown, tried?: unknown}): Promis
   const id = String(o?.id ?? ""), path = o?.type === "plex" ? "/identity" : INFO, tried = Array.isArray(o?.tried) ? o.tried.map(String) : [], key = [path, id, ...tried].join(" "), known = lately.get(key)
   if (!/^[\w-]{6,80}$/.test(id)) return Promise.resolve("")
   if (known && performance.now() - known.at < 60000) return known.found
-  const ask = async (at: string) => { const r = await fetch(at + path, {redirect: "error", signal: AbortSignal.timeout(1500)}); if (!(await r.text()).includes(`"${id}"`)) throw Error("another server"); return at }
+  const ask = async (at: string) => { const r = await fetch(at + path, {redirect: "error", signal: AbortSignal.timeout(1500)}); if (!names(await r.text(), id)) throw Error("another server"); return at }
   const first = (list: string[]) => Promise.any([...new Set(list)].filter(a => PRIVATE.test(a)).slice(0, 24).map(a => ask(a.replace(/\/+$/, "")))).catch(() => "")
   const found = first(tried).then(async at => at || first((await heard()).map(n => n.address)))
   lately.set(key, {at: performance.now(), found})
