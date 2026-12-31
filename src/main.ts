@@ -86,7 +86,6 @@ async function connect(typed: string) {
 const goBack = () => win?.webContents.executeJavaScript(`document.fullscreenElement ? (document.exitFullscreen(), true) : typeof appBack === "function" && appBack()`)
   .catch(() => false).then(done => { if (!done && win?.webContents.navigationHistory.canGoBack()) win.webContents.navigationHistory.goBack() })
 
-const plex = (url: string) => /^https:\/\/([a-z0-9-]+\.)*plex\.tv$/.test(addressOf(url) ?? "")
 const outside = (url: string) => { if (/^https?:\/\//.test(url)) shell.openExternal(url).catch(() => {}) }
 
 function show() {
@@ -116,8 +115,7 @@ function show() {
       return void (what === "open" ? connect(decodeURIComponent(typed)) : what === "again" ? open() : what === "ask" && ask())
     }
     if (e.url === "mizly:servers" && addressOf(at) === server) { e.preventDefault(); return ask() }
-    // Connecting Plex goes through its own site and comes back. Everything else belongs in the browser.
-    if (addressOf(e.url) === server || plex(e.url) || plex(at)) return
+    if (addressOf(e.url) === server) return   // everything else belongs in the browser, also Plex's own site
     e.preventDefault(); outside(e.url)
   })
   page.setWindowOpenHandler(({url}) => { outside(url); return {action: "deny"} })
@@ -196,6 +194,7 @@ ipcMain.on("own", (e, what: string, o: any) => {
     const n = Number(o?.value)
     if (o?.name === "time" && n >= 0) mpv.seek(n)
     if (o?.name === "pause" || o?.name === "mute") mpv.set(o.name, !!o.value)
+    if ((o?.name === "sub-delay" || o?.name === "audio-delay") && Math.abs(n) <= 60) mpv.set(o.name, n)
     if (o?.name === "night" && night !== !!o.value) { night = !!o.value; mpv.change({...valuesOf(kept.player), night}) }
     if (o?.name === "corner") {   // where in the window the film goes while someone browses: what stays free on each side
       const at = Array.isArray(o.value) && o.value.length === 4 && o.value.every((x: unknown) => typeof x === "number" && x >= 0 && x < 1) ? o.value as number[] : [0, 0, 0, 0]

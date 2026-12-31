@@ -264,6 +264,8 @@ try {
     await page.evaluate(() => { const p = (window as any).mizlyPlayer; for (const s of p.settings.list) p.change(s.name, s.choices ? s.choices.at(-1)[0] : typeof s.value === "boolean" ? !s.value : typeof s.value === "number" ? s.range[1] : "#102030"); p.change("shader", "none") })
     await page.waitForTimeout(1500); await page.evaluate(() => (window as any).mizlyPlayer.set("night", true)); await page.waitForTimeout(1500)
     assert.match(readFileSync(LOG, "utf8"), /acompressor/); await page.evaluate(() => (window as any).mizlyPlayer.set("night", false))
+    await page.evaluate(() => { (window as any).mizlyPlayer.set("sub-delay", .3); (window as any).mizlyPlayer.set("audio-delay", -.05) }); await page.waitForTimeout(500)
+    assert.match(readFileSync(LOG, "utf8"), /sub-delay[^\n]*0\.3/); assert.match(readFileSync(LOG, "utf8"), /audio-delay[^\n]*-0\.05/); await page.evaluate(() => { (window as any).mizlyPlayer.set("sub-delay", 0); (window as any).mizlyPlayer.set("audio-delay", 0) })
     const bad = readFileSync(LOG, "utf8").split("\n").filter(l => /acompressor.*(fail|error)|(creat|init|convert).*filter.*fail|property.*(not found|unavailable|error)|parsing option|Invalid value|out of range/i.test(l)); assert.deepEqual(bad, [])
     await page.evaluate(() => { const p = (window as any).mizlyPlayer; for (const s of p.settings.list) p.change(s.name, s.value) })
   })

@@ -6,7 +6,7 @@ if (device) contextBridge.exposeInMainWorld("mizlyDevice", device)
 const settings = ipcRenderer.sendSync("own-settings")   // null for any page that isn't Mizly's
 if (settings) contextBridge.exposeInMainWorld("mizlyPlayer", {
   settings, zoom: true,   // the picture can be bigger than the window, so no black border is left
-  night: true, corner: (at: unknown) => ipcRenderer.send("own", "set", {name: "corner", value: at}),
+  night: true, late: true, corner: (at: unknown) => ipcRenderer.send("own", "set", {name: "corner", value: at}),
   load: (o: unknown) => ipcRenderer.send("own", "load", o), stop: () => ipcRenderer.send("own", "stop"),
   set: (name: string, value: unknown) => ipcRenderer.send("own", "set", {name, value}),
   change: (name: string, value: unknown) => ipcRenderer.send("own", "change", {name, value}),
