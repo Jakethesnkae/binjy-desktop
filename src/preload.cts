@@ -1,6 +1,8 @@
 // What Mizly's page may ask of the player on this computer. The app checks every request again.
 import {contextBridge, ipcRenderer} from "electron"
 
+const device = ipcRenderer.sendSync("device")   // what this computer is called, so the media server's dashboard can show it. "" for any page that isn't Mizly's
+if (device) contextBridge.exposeInMainWorld("mizlyDevice", device)
 const settings = ipcRenderer.sendSync("own-settings")   // null for any page that isn't Mizly's
 if (settings) contextBridge.exposeInMainWorld("mizlyPlayer", {
   settings,

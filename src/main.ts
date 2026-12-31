@@ -3,6 +3,7 @@ import {app, BaseWindow, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, safe
 import {spawn} from "node:child_process"
 import {randomBytes} from "node:crypto"
 import {existsSync, readFileSync, renameSync, writeFileSync} from "node:fs"
+import {hostname} from "node:os"
 import {join} from "node:path"
 import {pathToFileURL} from "node:url"
 import {addressOf, findMizly} from "./address.ts"
@@ -175,6 +176,7 @@ function layers(host: BaseWindow, win: BrowserWindow) {
 const trusted = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => !!win && e.sender === win.webContents && e.senderFrame === win.webContents.mainFrame && addressOf(e.senderFrame!.url) === server
 const web = (url: unknown) => typeof url === "string" && /^https?:\/\//i.test(url) && URL.canParse(url) ? url : ""
 ipcMain.on("own-settings", e => { const v = valuesOf(kept.player); if (trusted(e) && mpv) void heard(); e.returnValue = trusted(e) && mpv ? {list: SETTINGS.filter(s => !LINUX || !s.windows).map(s => ({...s, value: v[s.name]})), update: news?.now()} : null })
+ipcMain.on("device", e => { e.returnValue = trusted(e) ? hostname() : "" })
 ipcMain.handle("near", async e => trusted(e) ? Promise.all((await near()).map(async n => ({...n, ...await who(n.address)}))) : [])
 ipcMain.handle("home", (e, o) => trusted(e) ? home(o) : "")
 ipcMain.handle("who", (e, address) => trusted(e) ? who(address) : null)
