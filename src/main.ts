@@ -181,6 +181,7 @@ ipcMain.handle("near", async e => trusted(e) ? Promise.all((await near()).map(as
 ipcMain.handle("home", (e, o) => trusted(e) ? home(o) : "")
 ipcMain.handle("who", (e, address) => trusted(e) ? who(address) : null)
 ipcMain.handle("carry", (e, o) => trusted(e) && o ? carry(o) : {status: 0})
+let night = false   // as the page last said
 ipcMain.on("own", (e, what: string, o: any) => {
   if (!trusted(e) || !mpv) return
   if (what === "stop") mpv.stop()
@@ -189,12 +190,17 @@ ipcMain.on("own", (e, what: string, o: any) => {
   if (what === "load" && web(o?.url)) mpv.load(web(o.url), Number(o.start) || 0, o.pick ? {audio: Number(o.pick.audio) || 0, sub: Number(o.pick.sub) || 0} : null, web(o.subs))
   if (what === "change") {
     const s = SETTINGS.find(s => s.name === o?.name)
-    if (s && fits(s, o.value)) { keep({player: {...kept.player, [s.name]: o.value}}); mpv.change(valuesOf(kept.player)); pace() }
+    if (s && fits(s, o.value)) { keep({player: {...kept.player, [s.name]: o.value}}); mpv.change({...valuesOf(kept.player), night}); pace() }
   }
   if (what === "set") {
     const n = Number(o?.value)
     if (o?.name === "time" && n >= 0) mpv.seek(n)
     if (o?.name === "pause" || o?.name === "mute") mpv.set(o.name, !!o.value)
+    if (o?.name === "night" && night !== !!o.value) { night = !!o.value; mpv.change({...valuesOf(kept.player), night}) }
+    if (o?.name === "corner") {   // where in the window the film goes while someone browses: what stays free on each side
+      const at = Array.isArray(o.value) && o.value.length === 4 && o.value.every((x: unknown) => typeof x === "number" && x >= 0 && x < 1) ? o.value as number[] : [0, 0, 0, 0]
+      ;["left", "top", "right", "bottom"].forEach((side, k) => mpv!.set("video-margin-ratio-" + side, at[k]))
+    }
     if (o?.name === "zoom" && n >= 1 && n <= 4) mpv.set("video-zoom", Math.log2(n))   // mpv counts in doublings
     if (o?.name === "glimpse") mpv.glimpse()
     if (o?.name === "speed" && n >= .25 && n <= 4) mpv.set("speed", n)

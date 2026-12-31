@@ -55,6 +55,20 @@ try {
     await until("played", () => page.evaluate("video.currentTime > .5 && !video.paused")); await shot("film")
     console.log("  ", await page.evaluate("$('how').textContent")); await page.evaluate("closePlayer()")
   })
+  if (await page!.evaluate("typeof shrink === 'function'")) await step("browses on with the film in a corner", async () => {
+    await page.click(".hero .main"); await until("played", () => page.evaluate("video.currentTime > .5 && !video.paused"))
+    await page.evaluate("shrink(); location.hash = '#/'"); await poster(); await until("went on", () => page.evaluate("mini && !video.paused && !document.body.classList.contains('watching')"))
+    if (OWN) {   // what is really on the screen, because mpv is behind the page
+      const spots = () => app.evaluate(async ({desktopCapturer, screen, BaseWindow}, at) => {
+        const {size} = screen.getPrimaryDisplay(), b = BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.getContentBounds()
+        const [{thumbnail: t}] = await desktopCapturer.getSources({types: ["screen"], thumbnailSize: size}), {width} = t.getSize(), p = t.toBitmap()
+        return at.map(([x, y]) => { const n = ((b.y + y) * width + b.x + x) * 4; return [p[n + 2], p[n + 1], p[n]] })
+      }, [inside, beside])
+      const [inside, beside] = await page.evaluate("(b => [[b.x + b.width / 2, b.y + b.height / 2], [b.x - 60, b.y + b.height / 2]].map(p => p.map(Math.round)))(box.getBoundingClientRect())") as [number, number][]
+      let c: number[][] = []; await until("showed the film only in the corner", async () => { c = await spots(); return c[0][1] > 60 && c[0][1] > c[0][0] * 1.5 && Math.max(...c[1]) < 60 }).catch(e => { throw Error(`${e.message}: ${JSON.stringify(c)}`) }); console.log("  ", JSON.stringify(c))
+    }
+    await shot("corner"); await page.evaluate("grow()"); assert.equal(await page.evaluate("document.body.classList.contains('watching') && !mini"), true); await page.evaluate("closePlayer()")
+  })
   const at = new URL(page.url()).origin
   await step("lets nobody else in", async () => assert.equal((await fetch(at + "/api/home")).status, 401))
   await step("keeps the sign-in locked", async () => { for (const f of readdirSync(join(data, "mizly"))) assert.ok(!readFileSync(join(data, "mizly", f)).includes("secret-token"), f) })
