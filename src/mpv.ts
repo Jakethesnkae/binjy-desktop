@@ -1,13 +1,14 @@
 // Runs mpv as a program of its own, drawing into the app's window, and passes on what the page asks and what mpv tells.
 import {spawn, type ChildProcess} from "node:child_process"
 import {randomUUID} from "node:crypto"
-import {readFileSync} from "node:fs"
+import {readFileSync, rmSync} from "node:fs"
 import {connect, type Socket} from "node:net"
 import {tmpdir} from "node:os"
 import {join} from "node:path"
 import {certificates} from "./linux.ts"
 import {mpvOf, namedIn, shadersOf, type Values} from "./settings.ts"
 
+const LOOK = 4040   // marks the answer to a look at the picture
 type Told = (what: {name: string, data?: unknown}) => void
 const WATCHED = ["time-pos", "duration", "demuxer-cache-time", "eof-reached", "paused-for-cache", "video-params", "video-target-params", "audio-out-params", "audio-codec-name", "hwdec-current", "estimated-vf-fps", "container-fps", "frame-drop-count", "current-tracks/video/dolby-vision-profile", "current-ao", "audio-device-list",
   ...["video-codec", "video-bitrate", "audio-params", "audio-bitrate", "decoder-frame-drop-count", "display-fps", "avsync", "cache-speed"]]   // only for the performance overlay
@@ -46,7 +47,7 @@ export class Mpv {
       "--audio-client-name=Mizly", `--gpu-shader-cache-dir=${this.cache}`,
       ...(this.own ? [`--include=${this.conf}`] : []),   // wins over all of the above. A mistake in it costs only that line. What follows, the app can't do without.
       "--input-default-bindings=no", "--input-vo-keyboard=no", "--input-cursor=no", "--cursor-autohide=no", "--no-terminal", "--load-unsafe-playlists=no", "--idle=yes", "--force-window=yes", "--keep-open=yes", `--wid=${this.window}`, `--input-ipc-server=${pipe}`, ...this.more], {stdio: "ignore", windowsHide: true})
-    const gone = () => { if (this.run !== run) return; this.run = null; this.line?.destroy(); this.line = null; this.waiting = []; if (this.playing) { this.playing = false; this.tell({name: "gone"}) } }
+    const gone = () => { if (this.run !== run) return; this.run = null; this.looking = false; this.line?.destroy(); this.line = null; this.waiting = []; if (this.playing) { this.playing = false; this.tell({name: "gone"}) } }
     run.on("error", gone); run.on("exit", gone)
     this.reach(pipe, run, 0)
     WATCHED.forEach((name, n) => this.send("observe_property", n + 1, name))
@@ -64,7 +65,8 @@ export class Mpv {
   }
   private send(...command: unknown[]) { const text = JSON.stringify({command}) + "\n"; this.line ? this.line.write(text) : this.waiting.push(text) }
 
-  private heard(m: {event?: string, name?: string, data?: unknown, reason?: string, prefix?: string, level?: string, text?: string}) {
+  private heard(m: {request_id?: number, error?: string, event?: string, name?: string, data?: unknown, reason?: string, prefix?: string, level?: string, text?: string}) {
+    if (m.request_id === LOOK) return void this.looked(m.error === "success")
     // What went wrong, for the page to show. Never an address, because the sign-in is in there.
     if (m.event === "log-message" && m.text && (/HTTP error \d|certificate|timed out|refused|failed to resolve/i.test(m.text) || !this.why && /^(warn|error|fatal)$/.test(m.level ?? "") && /^(stream|lavf|cplayer)/.test(m.prefix ?? ""))) this.why = m.text.replace(/\S+:\/\/\S+|https?: /g, "").replace(/\s+/g, " ").trim().slice(0, 160)
     if (m.event === "file-loaded" || m.event === "video-reconfig") this.lift()
@@ -119,6 +121,16 @@ export class Mpv {
   }
   lift() { if (this.run) lift(this.window) }
   stop() { this.playing = false; if (this.run) this.send("stop") }
+  /** A tiny gray copy of the picture, in which the page looks for black bars that are part of the film. */
+  glimpse() { if (this.playing && !this.looking) { this.looking = true; this.line?.write(JSON.stringify({command: ["screenshot-to-file", this.look, "video"], request_id: LOOK, async: true}) + "\n") ?? (this.looking = false) } }
+  private looking = false; private look = join(tmpdir(), `mizly-${randomUUID()}.jpg`)
+  private async looked(ok: boolean) {
+    try {
+      if (!ok) return
+      const {nativeImage} = await import("electron"), b = nativeImage.createFromPath(this.look).resize({width: 40, height: 180, quality: "good"}).toBitmap()   // blue, green, red and see-through
+      if (b.length === 40 * 180 * 4) this.tell({name: "glimpse", data: Buffer.from(Array.from({length: 40 * 180}, (_, n) => Math.max(b[n * 4], b[n * 4 + 1], b[n * 4 + 2]))).toString("base64")})
+    } catch {} finally { this.looking = false; rmSync(this.look, {force: true}) }
+  }
   seek(to: number) { this.send("seek", to, "absolute") }
   set(name: string, value: unknown) { this.kept.set(name, value); if (this.run) this.send("set_property", name, value) }
   quit() { const run = this.run; this.playing = false; this.run = null; this.line?.destroy(); this.line = null; this.waiting = []; run?.kill() }

@@ -195,6 +195,8 @@ ipcMain.on("own", (e, what: string, o: any) => {
     const n = Number(o?.value)
     if (o?.name === "time" && n >= 0) mpv.seek(n)
     if (o?.name === "pause" || o?.name === "mute") mpv.set(o.name, !!o.value)
+    if (o?.name === "zoom" && n >= 1 && n <= 4) mpv.set("video-zoom", Math.log2(n))   // mpv counts in doublings
+    if (o?.name === "glimpse") mpv.glimpse()
     if (o?.name === "speed" && n >= .25 && n <= 4) mpv.set("speed", n)
     if (o?.name === "volume" && n >= 0 && n <= 1) mpv.set("volume", Math.cbrt(n) * Number(valuesOf(kept.player).loudest))   // mpv's scale is made for the ear, the page's isn't
   }
