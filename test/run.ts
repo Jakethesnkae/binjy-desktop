@@ -154,6 +154,9 @@ try {
     await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setBounds({x: 30, y: 40, width: 800, height: 600})); await film("after resizing")
     const edge = async (want: boolean) => { let c: number[] = []; for (let n = 0; n < 20; n++) { c = await seen(.6, .03); if (c[1] > 60 === want) return console.log("   edge", c); await page.waitForTimeout(200) } throw Error(`the edge of the window is ${c}, and the film should ${want ? "" : "not "}reach it`) }
     await edge(false); await page.evaluate(() => (window as any).mizlyPlayer.set("zoom", 1.6)); await edge(true); await page.evaluate(() => (window as any).mizlyPlayer.set("zoom", 1)); await edge(false)
+    // In a corner, as while browsing: the film is there and nowhere else
+    const spot = async (x: number, y: number, want: boolean) => { let c: number[] = []; for (let n = 0; n < 20; n++) { c = await seen(x, y); if (c[1] > 60 === want) return console.log("   corner", x, y, c); await page.waitForTimeout(200) } throw Error(`at ${x}, ${y} there is ${c}, and the film should ${want ? "" : "not "}be there`) }
+    await page.evaluate(() => (window as any).mizlyPlayer.corner([.6, .6, .05, .05])); await spot(.4, .5, false); await spot(.77, .77, true); await page.evaluate(() => (window as any).mizlyPlayer.corner(null)); await spot(.4, .5, true)
     await page.evaluate(() => (window as any).mizlyPlayer.set("glimpse", 1)); await page.waitForFunction(() => (window as any).heard.glimpse)
     const look = Buffer.from((await heard()).glimpse, "base64"); console.log("   a look at it", look.length, look[90 * 40 + 20]); assert.equal(look.length, 40 * 180); assert.ok(look[90 * 40 + 20] > 60)
     await app.evaluate(({BaseWindow}) => BaseWindow.getAllWindows().find(w => !w.getParentWindow())!.setFullScreen(true)); await film("full screen")
@@ -259,8 +262,9 @@ try {
   if (OWN) await step("the page hears what this computer is called", async () => assert.equal(await page.evaluate(() => (window as any).mizlyDevice), hostname()))
   if (OWN) await step("mpv takes every setting", async () => {
     await page.evaluate(() => { const p = (window as any).mizlyPlayer; for (const s of p.settings.list) p.change(s.name, s.choices ? s.choices.at(-1)[0] : typeof s.value === "boolean" ? !s.value : typeof s.value === "number" ? s.range[1] : "#102030"); p.change("shader", "none") })
-    await page.waitForTimeout(1500)
-    const bad = readFileSync(LOG, "utf8").split("\n").filter(l => /property.*(not found|unavailable|error)|parsing option|Invalid value|out of range/i.test(l)); assert.deepEqual(bad, [])
+    await page.waitForTimeout(1500); await page.evaluate(() => (window as any).mizlyPlayer.set("night", true)); await page.waitForTimeout(1500)
+    assert.match(readFileSync(LOG, "utf8"), /acompressor/); await page.evaluate(() => (window as any).mizlyPlayer.set("night", false))
+    const bad = readFileSync(LOG, "utf8").split("\n").filter(l => /acompressor.*(fail|error)|(creat|init|convert).*filter.*fail|property.*(not found|unavailable|error)|parsing option|Invalid value|out of range/i.test(l)); assert.deepEqual(bad, [])
     await page.evaluate(() => { const p = (window as any).mizlyPlayer; for (const s of p.settings.list) p.change(s.name, s.value) })
   })
   // Pretend servers on this computer, which hear a question to everyone too.

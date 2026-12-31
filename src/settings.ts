@@ -52,10 +52,11 @@ export const namedIn = (conf: string) => new Set(conf.replace(/^\uFEFF/, "").spl
 
 /** The same in mpv's own words. The order matters: mpv reads how to mix when the channels change. */
 export function mpvOf(v: Values): Record<string, unknown> {
-  const raw = v.passthrough && !v.loudness && v.channels !== "stereo", mix = v.channels !== "original", back = Math.floor(Number(v.back) * 255 / 100).toString(16).padStart(2, "0")
+  const raw = v.passthrough && !v.loudness && !v.night && v.channels !== "stereo", mix = v.channels !== "original", back = Math.floor(Number(v.back) * 255 / 100).toString(16).padStart(2, "0")
   return {
     hwdec: v.hwdec ? "auto" : "no", "target-colorspace-hint": v.hdr ? "auto" : "no", deinterlace: v.deinterlace === "video" ? "auto" : "no",
-    af: v.loudness ? "loudnorm=I=-14:TP=-3:LRA=4,format=srate=48000:format=floatp" : "",
+    // Night mode: everything above a whisper is held down, and then all of it comes up, so voices stay where they are and explosions don't.
+    af: v.night ? "lavfi=[acompressor=threshold=0.03:ratio=6:knee=6:attack=5:release=250:makeup=5],lavfi=[alimiter=limit=0.9:level=0]" : v.loudness ? "loudnorm=I=-14:TP=-3:LRA=4,format=srate=48000:format=floatp" : "",
     "audio-swresample-o": v.channels === "stereo" ? {center_mix_level: (10 ** ((Number(v.center) - 3) / 20)).toFixed(4)} : {}, "audio-normalize-downmix": mix && !!v.gentle,
     "audio-channels": v.channels === "stereo" ? "stereo" : v.channels === "surround" ? "stereo,5.1" : "auto-safe",
     "audio-spdif": raw ? "ac3,eac3,dts-hd,truehd" : "", "audio-exclusive": !!raw, "volume-max": v.loudest,
