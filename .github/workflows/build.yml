@@ -1,84 +1,15 @@
-# Makes and tests the app on each kind of computer. What passes on main becomes the download on the Releases page.
+# Only on this branch: does the secret WINDOWS_KEY fit the key that the app knows?
 name: build
-on:
-  push: {branches: [main]}
-  pull_request:
-  workflow_dispatch:
+on: {workflow_dispatch: }
 permissions: {contents: read}
-concurrency: {group: "${{github.ref}}", cancel-in-progress: true}
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      # GitHub can take very long to start a Mac, so that one is only built when someone starts this by hand.
-      matrix: {os: "${{fromJSON(github.event_name == 'workflow_dispatch' && '[\"windows-2025\", \"macos-15\", \"ubuntu-24.04\"]' || '[\"windows-2025\", \"ubuntu-24.04\"]')}}"}
-    runs-on: ${{matrix.os}}
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: {node-version: 24, cache: npm}
-      - run: npm ci
-      - if: runner.os == 'Windows'
-        run: npm run mpv
-      # There is no official mpv for Linux, so it's built from the project's source, on an older Linux to run on most. That takes a while, so it's kept until the script changes.
-      - if: runner.os == 'Linux'
-        id: mpv
-        uses: actions/cache@v6
-        with: {path: vendor/mpv, key: "mpv-${{hashFiles('scripts/build-mpv.sh', 'scripts/mpv.patch')}}"}
-      - if: runner.os == 'Linux' && steps.mpv.outputs.cache-hit != 'true'
-        run: mkdir -p vendor && docker run --rm -v "$PWD:/app" -w /app ubuntu:22.04 bash scripts/build-mpv.sh vendor/mpv
-      - if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends openbox xcompmgr libpulse0 libegl1 libgl1-mesa-dri
-          vendor/mpv/mpv --version
-          PICTURES=1 xvfb-run -a -s "-screen 0 1600x1000x24" test/desktop.sh npm test
-      - if: runner.os != 'Linux'
-        shell: bash
-        run: PICTURES=1 npm test
-      # The app carries Mizly itself, so it needs no server and no account. There is none for a Mac, so that one still opens app.mizly.org.
-      - if: runner.os != 'macOS'
-        run: npm run server
-      - run: npm run pack
-      # The window and the player, against a stand-in for Mizly.
-      - if: runner.os == 'Windows'
-        run: node test/run.ts
-        env: {MIZLY_APP: 'release\win-unpacked\Mizly.exe', MIZLY_SERVER: none}
-      # Everything together, against a stand-in for Jellyfin.
-      - if: runner.os == 'Windows'
-        run: node test/alone.ts
-        env: {MIZLY_APP: 'release\win-unpacked\Mizly.exe', PICTURES: 1}
-      # On Linux with mpv, and once more without a desktop that blends windows, where the page has to play the film.
-      - if: runner.os == 'Linux'
-        run: |
-          MIZLY_SERVER=none xvfb-run -a -s "-screen 0 1600x1000x24" test/desktop.sh node test/run.ts
-          xvfb-run -a test/desktop.sh node test/alone.ts
-          xvfb-run -a node test/alone.ts
-        env: {MIZLY_APP: release/linux-unpacked/mizly-desktop, PICTURES: 1}
-      - uses: actions/upload-artifact@v7
-        with: {name: "app-${{runner.os}}", path: "release/Mizly-*.*\nrelease/latest.yml", if-no-files-found: error}
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with: {name: "pictures-${{runner.os}}", path: "test/pictures/*.png"}
-  publish:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: build
+  key:
     runs-on: ubuntu-24.04
-    permissions: {contents: write}
-    env: {GH_TOKEN: "${{github.token}}", GH_REPO: "${{github.repository}}"}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: {node-version: 24}
-      - uses: actions/download-artifact@v8
-        with: {pattern: "app-*", merge-multiple: true, path: files}
-      # A version stays as it was published: once latest.yml is there it's complete, and a push with the same version changes nothing.
       - run: |
-          mv files/latest.yml . && mv files/Mizly-win-x64.exe.blockmap . && rm -f files/*.blockmap && mv Mizly-win-x64.exe.blockmap files/
-          v=v$(node -p "require('./package.json').version")
-          if gh release view "$v" --json assets -q '.assets[].name' 2>/dev/null | grep -qx latest.yml; then echo "$v is already out"; exit 0; fi
-          node scripts/sign.ts latest.yml   # before anything is published. Installed apps take nothing without it
-          gh release view "$v" >/dev/null 2>&1 || gh release create "$v" --target "$GITHUB_SHA" --title "Mizly ${v#v}" --notes "On Linux, films now play with mpv, as in the Windows app: more kinds of films as they are, all soundtracks and subtitles, and the same settings for picture, sound and subtitles. Windows: Mizly-win-x64.exe. Linux: Mizly-linux-x86_64.AppImage or Mizly-linux-amd64.deb. Windows warns about an unknown app: More info, then Run anyway."
-          gh release upload "$v" files/* --clobber
-          gh release upload "$v" latest.yml --clobber   # last: installed apps look at this one, so what it names has to be there
+          printf 'version: 0.0.0\nfiles:\n  - url: try.exe\n    sha512: YWJj\n' > try.yml
+          node scripts/sign.ts try.yml && echo "::notice::the key fits"
         env: {WINDOWS_KEY: "${{secrets.WINDOWS_KEY}}"}
