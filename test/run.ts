@@ -306,7 +306,7 @@ try {
     assert.equal(await app.evaluate(() => process.windowsStore), true); assert.equal(await page.evaluate(() => (window as any).mizlyPlayer.settings.update), undefined); await app.close()
   })
   else if (PACKED && process.platform === "win32") await step("updates itself", async () => {
-    const exe = readFileSync("release/Mizly-win-x64.exe"), plain = readFileSync("release/latest.yml", "utf8").replace(/^version: .*/m, "version: 99.0.0"), key = generateKeyPairSync("ed25519"); let bad = true, yml = plain, asked = 0
+    const exe = readFileSync("release/Mizly-win-x64.exe"), plain = readFileSync("release/latest.yml", "utf8").replace(/^version: .*/m, "version: 99.0.0"), key = generateKeyPairSync("rsa", {modulusLength: 4096}); let bad = true, yml = plain, asked = 0
     process.env.MIZLY_UPDATES_KEY = key.publicKey.export({format: "der", type: "spki"}).toString("base64")
     const feed = await new Promise<Server>(ok => { const s = createServer((q, r) => q.url?.startsWith("/latest.yml") ? r.end(yml) : q.url?.startsWith("/Mizly-win-x64.exe") && !q.url.includes("blockmap") ? (asked++, r.end(bad ? Buffer.concat([exe.subarray(0, -1), Buffer.from([1])]) : exe)) : (r.statusCode = 404, r.end())).listen(0, "127.0.0.1", () => ok(s)) })
     const installed = join(process.env.LOCALAPPDATA!, "Programs/mizly-desktop/Mizly.exe"); assert.ok(!existsSync(installed), installed)

@@ -81,4 +81,4 @@ jobs:
           gh release view "$v" >/dev/null 2>&1 || gh release create "$v" --target "$GITHUB_SHA" --title "Mizly ${v#v}" --notes "On Linux, films now play with mpv, as in the Windows app: more kinds of films as they are, all soundtracks and subtitles, and the same settings for picture, sound and subtitles. Windows: Mizly-win-x64.exe. Linux: Mizly-linux-x86_64.AppImage or Mizly-linux-amd64.deb. Windows warns about an unknown app: More info, then Run anyway."
           gh release upload "$v" files/* --clobber
           gh release upload "$v" latest.yml --clobber   # last: installed apps look at this one, so what it names has to be there
-        env: {UPDATE_KEY: "${{secrets.UPDATE_KEY}}"}
+        env: {WINDOWS_KEY: "${{secrets.WINDOWS_KEY}}"}
