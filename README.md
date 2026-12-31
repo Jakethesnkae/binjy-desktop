@@ -54,6 +54,7 @@ npm run pack   # makes the installer for this computer, in release/
 - `src/settings.ts`: what can be set, and what that is for mpv
 - `src/near.ts`: finds Emby, Jellyfin and Silo on the same network
 - `src/update.ts`: updates of the Windows app, from this repository's releases
+- `src/signed.ts` and `scripts/sign.ts`: the signature on those updates. Making a release needs the secret `WINDOWS_KEY`
 - `src/address.ts`: which addresses are accepted, and whether Mizly answers there. The same file as in the Android app
 - `src/server.ts`, `scripts/get-server.ts`: run [Mizly](https://github.com/Mizlytv/Mizly) inside the app. `npm run server` fetches that, and `npm run test-alone` tests it
 - `page/`: the screen that asks for an address
