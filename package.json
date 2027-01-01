@@ -1,7 +1,7 @@
 {
   "name": "mizly-desktop",
   "productName": "Mizly",
-  "version": "0.14.0",
+  "version": "0.14.1",
   "description": "Mizly for Windows, Mac and Linux",
   "homepage": "https://github.com/Mizlytv/mizly-desktop",
   "author": {
@@ -93,6 +93,15 @@
         }
       ],
       "identity": "-",
+      "extraResources": [
+        {
+          "from": "vendor/server-${arch}",
+          "to": "server"
+        }
+      ],
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "Mizly looks for media servers and TVs in your home."
+      },
       "category": "public.app-category.entertainment",
       "darkModeSupport": true
     },

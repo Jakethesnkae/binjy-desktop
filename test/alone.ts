@@ -47,7 +47,10 @@ try {
   await step("connects a media server", async () => {
     await page.click("text=Jellyfin"); await page.waitForSelector("main form")
     for (const [n, v] of [`127.0.0.1:${(jellyfin.address() as AddressInfo).port}`, "jake", "pw"].entries()) await page.fill(`main form input >> nth=${n}`, v)
-    await page.click("main form button.main"); await poster(); await shot("home")
+    await page.click("main form button.main")
+    const usual = page.getByText("Use the default settings"); await page.locator("section .row .card").or(usual).first().waitFor()   // a newer Mizly asks this first
+    if (await usual.isVisible()) await usual.click()
+    await poster(); await shot("home")
   })
   await step(`plays a film with ${OWN ? "mpv" : "the page's own player"}`, async () => {
     assert.equal(await page.evaluate("!!window.mizlyPlayer?.settings"), OWN)
