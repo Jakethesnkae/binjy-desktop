@@ -3,7 +3,7 @@ import {createHash, verify} from "node:crypto"
 import {mkdirSync, writeFileSync} from "node:fs"
 import {dirname} from "node:path"
 
-const KEY = "MCowBQYDK2VwAyEAH0kIr0Vj0Rg55QYJT5t1QnBRbZEIWWdmb9KQlCdRowE="   // the other half is only on the owner's server
+const KEY = "MCowBQYDK2VwAyEAKe2lJmuH+eFX5JRNinZaqQuQWJu24T7qIzuYJ82SxYg="   // the other half is only on the owner's server
 const from = "https://github.com/Mizlytv/Mizly/releases/download/apps/"
 // What it's called there, and where the package takes it from. A Mac makes the app for both kinds of Mac.
 const files = process.platform === "win32" ? [["mizly-windows-x64.exe", "server/mizly.exe"]] : process.platform === "darwin" ? [["mizly-mac-arm64", "server-arm64/mizly"], ["mizly-mac-x64", "server-x64/mizly"]] : [["mizly-linux-x64", "server/mizly"]]
