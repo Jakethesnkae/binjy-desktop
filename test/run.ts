@@ -5,7 +5,8 @@ import {createSocket} from "node:dgram"
 import {createServer as listenTo} from "node:net"
 import {PLEX, SILO} from "../src/near.ts"
 import {signed} from "../scripts/sign.ts"
-import {generateKeyPairSync} from "node:crypto"
+import {list} from "../scripts/get-server.ts"
+import {generateKeyPairSync, sign} from "node:crypto"
 import {createServer, type Server} from "node:http"
 import type {AddressInfo} from "node:net"
 import {hostname, tmpdir} from "node:os"
@@ -63,6 +64,12 @@ const seen = (x: number, y: number) => app.evaluate(async ({desktopCapturer, scr
   return [p[at + 2], p[at + 1], p[at]]
 }, [x, y])
 
+await step("takes only a Mizly that its owner signed", async () => {
+  const k = generateKeyPairSync("ed25519"), pub = k.publicKey.export({format: "der", type: "spki"}).toString("base64"), said = "commit x\nat 1\nabc  mizly\n"
+  const file = `${said}signature ${sign(null, Buffer.from(said), k.privateKey).toString("base64")}\n`
+  assert.ok(list(file, pub).includes("abc  mizly"))
+  for (const [text, key] of [[file.replace("abc", "abd"), pub], [file, undefined], [said, pub], ["", pub]] as [string, string?][]) assert.throws(() => list(text, key), /isn't signed/)
+})
 await step("keeps only settings that exist", async () => {
   const start = valuesOf(undefined)
   assert.equal("tone" in valuesOf({tone: "scene"}), false)   // a setting from before 0.6.3
