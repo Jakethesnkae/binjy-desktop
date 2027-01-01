@@ -62,7 +62,7 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-24.04
-    permissions: {contents: write}
+    permissions: {contents: write, id-token: write, attestations: write}
     env: {GH_TOKEN: "${{github.token}}", GH_REPO: "${{github.repository}}"}
     steps:
       - uses: actions/checkout@v7
@@ -70,16 +70,16 @@ jobs:
         with: {node-version: 24}
       - uses: actions/download-artifact@v8
         with: {pattern: "app-*", merge-multiple: true, path: files}
-      # A version stays as it was published: once latest.yml is there it's complete, and a push with the same version changes nothing.
+      # GitHub's own proof that these files were built from this commit. The owner's server signs nothing without it.
+      - run: mv files/Mizly-win-x64.exe.blockmap . && rm -f files/*.blockmap && mv Mizly-win-x64.exe.blockmap files/
+      - uses: actions/attest-build-provenance@v4
+        with: {subject-path: "files/*"}
+      # No key is on GitHub. A new version waits as a draft until the owner signs it with Mizly's deploy/mizly-release. Once it's out it stays as it was.
       - run: |
-          mv files/latest.yml . && mv files/Mizly-win-x64.exe.blockmap . && rm -f files/*.blockmap && mv Mizly-win-x64.exe.blockmap files/
           v=v$(node -p "require('./package.json').version")
-          if gh release view "$v" --json assets -q '.assets[].name' 2>/dev/null | grep -qx latest.yml; then echo "$v is already out"; exit 0; fi
-          node scripts/sign.ts latest.yml   # before anything is published. Installed apps take nothing without it
-          gh release view "$v" >/dev/null 2>&1 || gh release create "$v" --target "$GITHUB_SHA" --title "Mizly ${v#v}" --notes "AniList for anime, under Settings, Services. The Mac app now has Mizly inside, like the others, so it needs no account and no server. Windows: Mizly-win-x64.exe. Mac: Mizly-mac-arm64.dmg for an Apple chip, Mizly-mac-x64.dmg for an Intel one. They can come a little later than the others. Linux: Mizly-linux-x86_64.AppImage or Mizly-linux-amd64.deb. Windows warns about an unknown app: More info, then Run anyway."
-          gh release upload "$v" files/* --clobber
-          gh release upload "$v" latest.yml --clobber   # last: installed apps look at this one, so what it names has to be there
-        env: {WINDOWS_KEY: "${{secrets.WINDOWS_KEY}}"}
+          if [ "$(gh release view "$v" --json isDraft -q .isDraft 2>/dev/null)" = false ]; then echo "$v is already out"; exit 0; fi
+          gh release list --json tagName,isDraft -q '.[]|select(.isDraft).tagName' | while read -r old; do gh release delete "$old" --yes; done
+          gh release create "$v" files/* --draft --target "$GITHUB_SHA" --title "Mizly ${v#v}" --notes "AniList for anime, under Settings, Services. The Mac app now has Mizly inside, like the others, so it needs no account and no server. Windows: Mizly-win-x64.exe. Mac: Mizly-mac-arm64.dmg for an Apple chip, Mizly-mac-x64.dmg for an Intel one. They can come a little later than the others. Linux: Mizly-linux-x86_64.AppImage or Mizly-linux-amd64.deb. Windows warns about an unknown app: More info, then Run anyway."
   # GitHub can take very long to start a Mac, so nothing else waits for it. Its files join the version once they are there.
   mac:
     runs-on: macos-15
@@ -104,12 +104,14 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: [mac, publish]
     runs-on: ubuntu-24.04
-    permissions: {contents: write}
+    permissions: {contents: write, id-token: write, attestations: write}
     env: {GH_TOKEN: "${{github.token}}", GH_REPO: "${{github.repository}}"}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with: {name: mac, path: files}
+      - uses: actions/attest-build-provenance@v4
+        with: {subject-path: "files/*"}
       - run: |
           v=v$(node -p "require('./package.json').version")
           if [ "$(gh release view "$v" --json assets -q '[.assets[].name|select(endswith(".dmg"))]|length')" = 2 ]; then echo "$v for Mac is already out"; exit 0; fi
